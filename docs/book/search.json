@@ -1499,5 +1499,27 @@
     "crumbs": [
       "Literaturverzeichnis"
     ]
+  },
+  {
+    "objectID": "chapters/13_lagerplanung-und-kommissionierung.html#sec-lager-sc",
+    "href": "chapters/13_lagerplanung-und-kommissionierung.html#sec-lager-sc",
+    "title": "11  Lagerplanung und Kommissionierung",
+    "section": "",
+    "text": "HinweisVideo 1: Lager in der Supply Chain und Lagersysteme (ca. 6 min)\n\n\n\nDas Video führt in die Abschnitte 11.1 und 11.2 ein. Halten Sie es an der markierten Stelle an und suchen Sie zu jeder Lagerfunktion ein eigenes Beispiel.\n\n\n\n\n\n\n\n\nAusgleich: Mengen und Zeitpunkte von Zu- und Abgängen werden entkoppelt, etwa wenn in großen Losen beschafft, aber in kleinen Mengen verkauft wird, oder wenn saisonale Nachfrage aus einer gleichmäßigen Produktion bedient wird.\n\nSicherung: Sicherheitsbestände schützen gegen Nachfrage- und Lieferunsicherheit.\n\nSortimentsbildung: Aus sortenreinen Lieferungen vieler Lieferanten werden kundenspezifische Aufträge zusammengestellt.\n\nVeredelung: Ware wird gereift, konfektioniert, etikettiert oder verpackt.\n\n\n\nFallstudie: Sushi@Home – das neue Kommissionierlager in Raunheim\nSushiFresh setzt eine der Wachstumsideen aus Kapitel 4 um: den Onlineshop Sushi@Home mit Kits zum Selbermachen, Saucen, Getränken und Zubehör. Die Artikel sind haltbar und werden bundesweit per Paket verschickt. In Raunheim entsteht dafür ein Fachbodenlager mit 8 Kommissioniergängen. Jeder Gang hat zwei Regalseiten mit je 12 Fächern, also 192 Fächer für 192 Artikel. Reis-Säcke und Getränke werden auf Paletten in einem separaten Reservelager vorgehalten.\nNach dem Start kommen rund 300 Aufträge pro Tag mit durchschnittlich sieben bis acht Positionen. Die Artikel wurden eingelagert, „wo gerade Platz war“. Die Picker laufen lange Wege, und der Versand am Nachmittag wird knapp. Drei Fragen stehen im Raum: Welcher Artikel gehört auf welchen Platz? In welcher Reihenfolge sollen die Picker die Fächer anlaufen? Und wie viel bringt beides?",
+    "crumbs": [
+      "Distributionslogistik",
+      "<span class='chapter-number'>11</span>  <span class='chapter-title'>Lagerplanung und Kommissionierung</span>"
+    ]
+  },
+  {
+    "objectID": "chapters/13_lagerplanung-und-kommissionierung.html#sec-lagersysteme",
+    "href": "chapters/13_lagerplanung-und-kommissionierung.html#sec-lagersysteme",
+    "title": "11  Lagerplanung und Kommissionierung",
+    "section": "\n11.2 Lagersysteme",
+    "text": "11.2 Lagersysteme\n\n\n\n\nLagertyp\nLadeeinheit\nZugriff\nFlächennutzung\ngeeignet für\n\n\n\nBodenlager (Block)\nPaletten, Säcke\nnur vordere Einheit (LIFO)\nsehr hoch\nwenige Artikel, große Mengen\n\n\nBodenlager (Zeile)\nPaletten\njede Einheit\nmittel\nmittlere Artikelzahl\n\n\nPalettenregal\nPaletten\njede Palette\nmittel\nbreites Sortiment, Reserve\n\n\nDurchlaufregal\nPaletten, Behälter\nFIFO\nhoch\nFrische, Haltbarkeit\n\n\nFachbodenregal\nKartons, Kleinteile\njedes Fach\ngering\nmanuelle Kommissionierung\n\n\nHochregallager (HRL)\nPaletten\njede Palette (Regalbediengerät)\nsehr hoch\nhohe Durchsätze\n\n\n\n\n\nDie Wahl des Lagersystems hängt von der Zahl der Artikel, der Menge je Artikel, der Zugriffshäufigkeit, der Ladeeinheit, der Temperaturzone und dem Investitionsbudget ab. Für Lebensmittel ist zusätzlich die Haltbarkeit entscheidend. Ein Durchlaufregal wird von hinten befüllt und von vorne entnommen, sodass die zuerst eingelagerte Ware zuerst entnommen wird (first in, first out). Für SushiFresh passt deshalb ein Fachbodenregal für das haltbare Sortiment und ein Durchlaufregal in der Kühlzelle für kühlpflichtige Kit-Bestandteile.\nNeben diesen statischen Systemen, in denen der Mensch zur Ware geht (Person-zur-Ware), gibt es automatisierte Systeme, bei denen die Ware zum Menschen kommt (Ware-zur-Person): automatische Kleinteilelager, Shuttle-Systeme, Würfelspeicher, Liftsysteme oder autonome mobile Roboter. Sie eliminieren die Wege des Pickers, erfordern aber hohe Investitionen, die sich erst bei großen und stabilen Auftragsvolumina lohnen. Für 300 Aufträge pro Tag bleibt SushiFresh bei der manuellen Kommissionierung.",
+    "crumbs": [
+      "Distributionslogistik",
+      "<span class='chapter-number'>11</span>  <span class='chapter-title'>Lagerplanung und Kommissionierung</span>"
+    ]
   }
 ]

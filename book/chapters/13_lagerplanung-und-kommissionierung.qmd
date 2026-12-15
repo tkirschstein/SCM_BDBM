@@ -38,7 +38,25 @@ Nach diesem Kapitel können Sie …
 :::
 
 
-## Lager in der Supply Chain
+## Lager in der Supply Chain {#sec-lager-sc}
+
+::: {.callout-note appearance="simple" icon=false}
+## Video 1: Lager in der Supply Chain und Lagersysteme (ca. 6 min)
+
+Das Video führt in die Abschnitte [-@sec-lager-sc] und [-@sec-lagersysteme] ein. Halten Sie es an der markierten Stelle an und suchen Sie zu jeder Lagerfunktion ein eigenes Beispiel.
+
+::: {.content-visible when-format="html"}
+```{=html}
+<div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=80443ae8-0ab3-45f6-a5c4-b521015abac3&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 1: Lager in der Supply Chain und Lagersysteme"></iframe>
+</div>
+```
+:::
+
+::: {.content-visible unless-format="html"}
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=80443ae8-0ab3-45f6-a5c4-b521015abac3>
+:::
+:::
 
 Bislang haben wir Bestände vor allem als **Mengen** betrachtet: Wie viel Sicherheitsbestand ist nötig (Kapitel [-@sec-unsicherheit-pooling]), wie viel soll produziert werden (Kapitel [-@sec-newsvendor]), und wie schaukeln sich Bestellungen auf (Kapitel [-@sec-bullwhip])? Dieses Kapitel wendet sich dem **Ort** zu, an dem Bestände physisch liegen: dem Lager. Lager erfüllen in einer Supply Chain vier Grundfunktionen:
 
@@ -57,7 +75,7 @@ SushiFresh setzt eine der Wachstumsideen aus Kapitel [-@sec-distributionsstruktu
 Nach dem Start kommen rund **300 Aufträge pro Tag** mit durchschnittlich sieben bis acht Positionen. Die Artikel wurden eingelagert, „wo gerade Platz war“. Die Picker laufen lange Wege, und der Versand am Nachmittag wird knapp. Drei Fragen stehen im Raum: Welcher Artikel gehört auf welchen Platz? In welcher Reihenfolge sollen die Picker die Fächer anlaufen? Und wie viel bringt beides?
 :::
 
-## Lagersysteme
+## Lagersysteme {#sec-lagersysteme}
 
 ```{r}
 #| label: chlk-lagertypen
