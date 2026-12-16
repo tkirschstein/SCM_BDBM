@@ -38,6 +38,13 @@ book:
         - chapters/11_tourenplanung-tsp.qmd
     - references.qmd
 
+# webR: R-Code im HTML-Reader im Browser ausführbar (R/webr_setup.R, Erweiterung quarto-webr)
+filters:
+  - webr
+webr:
+  show-startup-message: false
+  packages: ["dplyr", "tidyr", "purrr", "tibble", "ggplot2", "stringr", "knitr"]
+
 lang: de
 
 format:

@@ -19,6 +19,14 @@ Nach diesem Kapitel können Sie …
 - Newsvendor-Modelle im Kontext des Inventory Managements: @silver2017inventory, Kapitel 9.
 :::
 
+::: {.content-visible when-format="html"}
+::: {.callout-tip appearance="simple"}
+## R-Code direkt im Browser ausführen
+
+Die R-Codeblöcke dieses Kapitels laufen im Browser (webR), ohne dass Sie R installieren müssen. Ändern Sie den Code und klicken Sie auf **Run Code**. Beim ersten Aufruf lädt die Seite R und die benötigten Pakete; das dauert je nach Verbindung etwa 10 bis 30 Sekunden. Alle Objekte des Kapitels sind danach bereits vorhanden (Stand beim Erstellen des Readers), Sie können also jeden Block für sich ausführen. Die Ausgabe unter einem Block zeigt jeweils das Ergebnis beim Erstellen des Readers. Tabellen erscheinen im Browser als einfacher Text.
+:::
+:::
+
 
 ## Einperiodige Entscheidungen unter Unsicherheit
 
@@ -124,6 +132,13 @@ Bevor wir diese Optimierung formal lösen, implementieren wir das Modell für de
 In Kapitel [-@sec-strategic-fit] haben Sie gelernt, eigene Funktionen mit `function()` zu schreiben. Bisher waren das meist kurze Hilfsfunktionen mit wenigen Zeilen. Für komplexere Modelle — wie das Newsvendor-Modell — lohnt es sich, das *gesamte* Berechnungsschema in einer einzigen, gut dokumentierten Funktion zu kapseln: Eingabeparameter hinein, alle Zwischengrößen berechnet, und am Ende ein strukturiertes Ergebnis (typischerweise eine `list()`) zurückgegeben. Genau nach diesem Muster ist auch die Funktion `newsvendor_normal()` in `R/scm_functions.R` aufgebaut, die wir später in diesem Kapitel noch verwenden werden.
 
 Wir bauen die diskrete Variante jetzt Schritt für Schritt selbst:
+
+```{r}
+#| label: webr-init
+#| include: false
+# webR: sichtbare R-Chunks werden im HTML-Reader im Browser ausführbar (siehe R/webr_setup.R)
+source("../R/webr_setup.R")
+```
 
 ```{r ch7-funktion-diskret}
 #| message: false
@@ -745,3 +760,11 @@ Das Newsvendor-Modell beantwortet die Frage nach der optimalen Bestellmenge bei 
 ## Übungen und Fallstudie
 Aufgaben zur Klausurvorbereitung mit ausklappbaren Musterlösungen (Teil 1) und eine vertiefende Gruppenfallstudie (Teil 2) zu diesem Kapitel finden Sie in **[Fallstudie 5: Das Newsvendor-Modell in der Praxis](https://tkirschstein.github.io/SCM_BDBM/case_studies/case_study_05_newsvendor_baeckerei)**.
 :::
+
+
+```{r}
+#| label: webr-abschluss
+#| echo: false
+# webR: Schnappschuss aller Objekte des Kapitels als versteckte Setup-Zelle (nur HTML)
+webr_abschluss()
+```

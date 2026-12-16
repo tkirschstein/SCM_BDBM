@@ -1,12 +1,11 @@
----
-filters:
-  - webr
-webr:
-  show-startup-message: false
-  packages: ["dplyr", "tibble", "purrr", "ggplot2"]
----
-
 # Lagerplanung und Kommissionierung {#sec-lager}
+
+```{r}
+#| label: webr-init
+#| include: false
+# webR: sichtbare R-Chunks werden im HTML-Reader im Browser ausführbar (siehe R/webr_setup.R)
+source("../R/webr_setup.R")
+```
 
 ```{r}
 #| label: chlk-setup
@@ -25,45 +24,6 @@ library(kableExtra)
 knitr::knit_hooks$set(inline = function(x) {
   if (is.numeric(x)) format(x, big.mark = ".", decimal.mark = ",") else x
 })
-
-# webR: Im HTML-Reader wird jeder sichtbare R-Chunk als Zelle ausgegeben, die im
-# Browser ausführbar ist (Erweiterung quarto-webr); die beim Rendern erzeugte Ausgabe
-# bleibt darunter stehen. Alle Chunks werden zusätzlich in einer versteckten
-# Setup-Zelle gesammelt, damit jede Zelle für sich lauffähig ist. Chunk-Optionen:
-#   webr: false             -> normaler R-Chunk ohne webR-Zelle
-#   webr-setup: false       -> nicht in die Setup-Zelle übernehmen (z. B. reine Grafiken)
-#   webr-precompute: "a, b" -> statt des Codes die fertigen Objekte a, b übernehmen
-webr_html  <- knitr::is_html_output()
-webr_setup <- c("library(dplyr)", "library(tibble)", "library(purrr)", "library(ggplot2)")
-webr_opt   <- function(options, name) {
-  v <- options[[name]]; if (is.null(v)) v <- options[[gsub("-", ".", name)]]; v
-}
-if (webr_html) {
-  knitr::opts_hooks$set(echo = function(options) {
-    if (isTRUE(options$echo) && !isFALSE(options$webr)) {
-      options$echo <- FALSE
-      options$webr_cell <- TRUE
-    }
-    options
-  })
-  knitr::knit_hooks$set(webr_cell = function(before, options, envir) {
-    code <- paste(options$code, collapse = "\n")
-    if (before) return(paste0("\n```{webr-r}\n", code, "\n```\n"))
-    if (isFALSE(webr_opt(options, "webr-setup"))) return(invisible(NULL))
-    pre <- webr_opt(options, "webr-precompute")
-    if (is.null(pre)) {
-      webr_setup <<- c(webr_setup, code)
-    } else {
-      for (o in trimws(strsplit(pre, ",")[[1]])) {
-        txt <- paste(deparse(get(o, envir = envir), control = "all"), collapse = "\n")
-        # Umlaute unabhängig von der Spracheinstellung als \u{..}-Escapes
-        txt <- gsub("<U\\+([0-9A-Fa-f]{4,6})>", "\\\\u{\\1}", txt)
-        webr_setup <<- c(webr_setup, paste0(o, " <- ", txt))
-      }
-    }
-    invisible(NULL)
-  })
-}
 ```
 
 ::: {.lernziele}
@@ -88,7 +48,7 @@ Nach diesem Kapitel können Sie …
 ::: {.callout-tip appearance="simple"}
 ## R-Code direkt im Browser ausführen
 
-Alle R-Codeblöcke dieses Kapitels laufen im Browser (webR), ohne dass Sie R installieren müssen. Ändern Sie den Code und klicken Sie auf **Run Code**. Beim ersten Aufruf lädt die Seite R und die Pakete; das dauert je nach Verbindung etwa 10 bis 30 Sekunden. Alle Objekte des Kapitels sind danach bereits vorhanden, Sie können also jeden Block für sich ausführen. Die Ausgabe unter einem Block zeigt jeweils das Ergebnis beim Erstellen des Readers.
+Die R-Codeblöcke dieses Kapitels laufen im Browser (webR), ohne dass Sie R installieren müssen. Ändern Sie den Code und klicken Sie auf **Run Code**. Beim ersten Aufruf lädt die Seite R und die benötigten Pakete; das dauert je nach Verbindung etwa 10 bis 30 Sekunden. Alle Objekte des Kapitels sind danach bereits vorhanden (Stand beim Erstellen des Readers), Sie können also jeden Block für sich ausführen. Die Ausgabe unter einem Block zeigt jeweils das Ergebnis beim Erstellen des Readers. Tabellen erscheinen im Browser als einfacher Text.
 :::
 :::
 
@@ -307,7 +267,6 @@ strategien <- list(
 
 ```{r}
 #| label: chlk-zonen-plot
-#| webr-setup: false
 #| fig-cap: "Lagerplatzvergabe in drei Varianten (Farbe = ABC-Klasse des Artikels)"
 #| fig-height: 4
 
@@ -519,7 +478,6 @@ sapply(routen, weg_laenge)
 
 ```{r}
 #| label: chlk-routen-plot
-#| webr-setup: false
 #| fig-cap: "Kommissioniertouren für den Beispielauftrag"
 #| fig-height: 6
 
@@ -816,7 +774,6 @@ two_opt <- function(t, D) {
 
 ```{r}
 #| label: chlk-simulation-lauf
-#| webr-precompute: "auftraege, sim"
 
 set.seed(2026)
 auftraege <- replicate(300, sample(n_sku, sample(5:10, 1), prob = zugriffe),
@@ -836,7 +793,6 @@ sim <- imap_dfr(strategien, function(zuo, name) {
 
 ```{r}
 #| label: chlk-sim-plot
-#| webr-setup: false
 #| fig-cap: "Mittlere Weglänge je Auftrag nach Lagerplatzvergabe und Routing"
 
 sim |>
@@ -919,13 +875,10 @@ Auf der R-Seite haben Sie Gitter mit `expand.grid()` erzeugt, Layouts mit `geom_
 Aufgaben zur Klausurvorbereitung mit ausklappbaren Musterlösungen (Teil 1) und eine vertiefende Gruppenfallstudie (Teil 2) zu diesem Kapitel finden Sie in **[Fallstudie 7: Lagerplanung und Kommissionierung](https://tkirschstein.github.io/SCM_BDBM/case_studies/case_study_07_lager_kommissionierung)**.
 :::
 
-```{r}
-#| label: chlk-webr-setup
-#| echo: false
 
-# Versteckte webR-Setup-Zelle (nur HTML): lädt beim Öffnen der Seite alle Objekte des Kapitels
-if (webr_html) {
-  knitr::asis_output(paste0("```{webr-r}\n#| context: setup\n",
-                            paste(webr_setup, collapse = "\n"), "\n```\n"))
-}
+```{r}
+#| label: webr-abschluss
+#| echo: false
+# webR: Schnappschuss aller Objekte des Kapitels als versteckte Setup-Zelle (nur HTML)
+webr_abschluss()
 ```

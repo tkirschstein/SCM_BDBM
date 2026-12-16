@@ -1,4 +1,16 @@
+---
+webr:
+  packages: ["dplyr", "tidyr", "purrr", "tibble", "ggplot2", "stringr", "knitr", "ompr", "ompr.roi", "ROI.plugin.lpsolve"]
+---
+
 # Tourenplanung {#sec-tourenplanung}
+
+```{r}
+#| label: webr-init
+#| include: false
+# webR: sichtbare R-Chunks werden im HTML-Reader im Browser ausführbar (siehe R/webr_setup.R)
+source("../R/webr_setup.R")
+```
 
 ```{r}
 #| label: chtsp-setup
@@ -36,6 +48,14 @@ Nach diesem Kapitel können Sie …
 - Rundreise- und Tourenplanung: @domschke2010rundreisen.
 - TSP – Geschichte, Modelle, exakte Verfahren: @applegate2006traveling.
 - Vehicle Routing Problems: @toth2014vehicle.
+:::
+
+::: {.content-visible when-format="html"}
+::: {.callout-tip appearance="simple"}
+## R-Code direkt im Browser ausführen
+
+Die R-Codeblöcke dieses Kapitels laufen im Browser (webR), ohne dass Sie R installieren müssen. Ändern Sie den Code und klicken Sie auf **Run Code**. Beim ersten Aufruf lädt die Seite R und die benötigten Pakete; das dauert je nach Verbindung etwa 10 bis 30 Sekunden. Alle Objekte des Kapitels sind danach bereits vorhanden (Stand beim Erstellen des Readers), Sie können also jeden Block für sich ausführen. Die Ausgabe unter einem Block zeigt jeweils das Ergebnis beim Erstellen des Readers. Tabellen erscheinen im Browser als einfacher Text, Optimierungsmodelle werden dort mit dem Solver lpSolve statt GLPK gelöst.
+:::
 :::
 
 
@@ -706,3 +726,11 @@ Auf der R-Seite haben Sie Teilvektoren mit `rev()` umgekehrt, zyklische Indizes 
 ## Übungen und Fallstudie
 Aufgaben zur Klausurvorbereitung mit ausklappbaren Musterlösungen (Teil 1) und eine vertiefende Gruppenfallstudie (Teil 2) zu diesem Kapitel finden Sie in **[Fallstudie 10: Tourenplanung](https://tkirschstein.github.io/SCM_BDBM/case_studies/case_study_10_tourenplanung)**.
 :::
+
+
+```{r}
+#| label: webr-abschluss
+#| echo: false
+# webR: Schnappschuss aller Objekte des Kapitels als versteckte Setup-Zelle (nur HTML)
+webr_abschluss()
+```

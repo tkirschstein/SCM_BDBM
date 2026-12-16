@@ -1,6 +1,13 @@
 # Distributionsstrukturen und -kanäle {#sec-distributionsstrukturen}
 
 ```{r}
+#| label: webr-init
+#| include: false
+# webR: sichtbare R-Chunks werden im HTML-Reader im Browser ausführbar (siehe R/webr_setup.R)
+source("../R/webr_setup.R")
+```
+
+```{r}
 #| label: chds-setup
 #| echo: false
 #| warning: false
@@ -35,6 +42,14 @@ Nach diesem Kapitel können Sie …
 
 - Distributionsnetzwerke: @chopra2025supply; @guenther2012produktion.
 - Distributionslogistik und Lieferservice: @pfohl2018logistiksysteme.
+:::
+
+::: {.content-visible when-format="html"}
+::: {.callout-tip appearance="simple"}
+## R-Code direkt im Browser ausführen
+
+Die R-Codeblöcke dieses Kapitels laufen im Browser (webR), ohne dass Sie R installieren müssen. Ändern Sie den Code und klicken Sie auf **Run Code**. Beim ersten Aufruf lädt die Seite R und die benötigten Pakete; das dauert je nach Verbindung etwa 10 bis 30 Sekunden. Alle Objekte des Kapitels sind danach bereits vorhanden (Stand beim Erstellen des Readers), Sie können also jeden Block für sich ausführen. Die Ausgabe unter einem Block zeigt jeweils das Ergebnis beim Erstellen des Readers. Tabellen erscheinen im Browser als einfacher Text.
+:::
 :::
 
 
@@ -459,3 +474,11 @@ Auf der R-Seite haben Sie gesehen, wie sich Anteile über logische Vektoren und 
 ## Übungen und Fallstudie
 Aufgaben zur Klausurvorbereitung mit ausklappbaren Musterlösungen (Teil 1) und eine vertiefende Gruppenfallstudie (Teil 2) zu diesem Kapitel finden Sie in **[Fallstudie 1: Grundlagen des Supply Chain Managements](https://tkirschstein.github.io/SCM_BDBM/case_studies/case_study_01_strategie_frosch)**.
 :::
+
+
+```{r}
+#| label: webr-abschluss
+#| echo: false
+# webR: Schnappschuss aller Objekte des Kapitels als versteckte Setup-Zelle (nur HTML)
+webr_abschluss()
+```

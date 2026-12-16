@@ -19,6 +19,21 @@ Nach diesem Kapitel können Sie …
 - Kontinuierliche Standortmodelle und lokale Gleichgewichte: @cooper1968locational.
 :::
 
+::: {.content-visible when-format="html"}
+::: {.callout-tip appearance="simple"}
+## R-Code direkt im Browser ausführen
+
+Die R-Codeblöcke dieses Kapitels laufen im Browser (webR), ohne dass Sie R installieren müssen. Ändern Sie den Code und klicken Sie auf **Run Code**. Beim ersten Aufruf lädt die Seite R und die benötigten Pakete; das dauert je nach Verbindung etwa 10 bis 30 Sekunden. Alle Objekte des Kapitels sind danach bereits vorhanden (Stand beim Erstellen des Readers), Sie können also jeden Block für sich ausführen. Die Ausgabe unter einem Block zeigt jeweils das Ergebnis beim Erstellen des Readers. Tabellen erscheinen im Browser als einfacher Text.
+:::
+:::
+
+
+```{r}
+#| label: webr-init
+#| include: false
+# webR: sichtbare R-Chunks werden im HTML-Reader im Browser ausführbar (siehe R/webr_setup.R)
+source("../R/webr_setup.R")
+```
 
 ```{r}
 #| label: ch4-setup
@@ -1211,3 +1226,11 @@ Beiden Verfahrensfamilien ist gemeinsam, dass sie den Standort entweder aus eine
 ## Übungen und Fallstudie
 Aufgaben zur Klausurvorbereitung mit ausklappbaren Musterlösungen (Teil 1) und eine vertiefende Gruppenfallstudie (Teil 2) zu diesem Kapitel finden Sie in **[Fallstudie 2: Qualitative und kontinuierliche Standortplanung](https://tkirschstein.github.io/SCM_BDBM/case_studies/case_study_02_standort_ahp_steiner_weber)**.
 :::
+
+
+```{r}
+#| label: webr-abschluss
+#| echo: false
+# webR: Schnappschuss aller Objekte des Kapitels als versteckte Setup-Zelle (nur HTML)
+webr_abschluss()
+```
