@@ -1,3 +1,11 @@
+---
+filters:
+  - webr
+webr:
+  show-startup-message: false
+  packages: ["dplyr", "tibble", "purrr", "ggplot2"]
+---
+
 # Lagerplanung und Kommissionierung {#sec-lager}
 
 ```{r}
@@ -17,6 +25,45 @@ library(kableExtra)
 knitr::knit_hooks$set(inline = function(x) {
   if (is.numeric(x)) format(x, big.mark = ".", decimal.mark = ",") else x
 })
+
+# webR: Im HTML-Reader wird jeder sichtbare R-Chunk als Zelle ausgegeben, die im
+# Browser ausführbar ist (Erweiterung quarto-webr); die beim Rendern erzeugte Ausgabe
+# bleibt darunter stehen. Alle Chunks werden zusätzlich in einer versteckten
+# Setup-Zelle gesammelt, damit jede Zelle für sich lauffähig ist. Chunk-Optionen:
+#   webr: false             -> normaler R-Chunk ohne webR-Zelle
+#   webr-setup: false       -> nicht in die Setup-Zelle übernehmen (z. B. reine Grafiken)
+#   webr-precompute: "a, b" -> statt des Codes die fertigen Objekte a, b übernehmen
+webr_html  <- knitr::is_html_output()
+webr_setup <- c("library(dplyr)", "library(tibble)", "library(purrr)", "library(ggplot2)")
+webr_opt   <- function(options, name) {
+  v <- options[[name]]; if (is.null(v)) v <- options[[gsub("-", ".", name)]]; v
+}
+if (webr_html) {
+  knitr::opts_hooks$set(echo = function(options) {
+    if (isTRUE(options$echo) && !isFALSE(options$webr)) {
+      options$echo <- FALSE
+      options$webr_cell <- TRUE
+    }
+    options
+  })
+  knitr::knit_hooks$set(webr_cell = function(before, options, envir) {
+    code <- paste(options$code, collapse = "\n")
+    if (before) return(paste0("\n```{webr-r}\n", code, "\n```\n"))
+    if (isFALSE(webr_opt(options, "webr-setup"))) return(invisible(NULL))
+    pre <- webr_opt(options, "webr-precompute")
+    if (is.null(pre)) {
+      webr_setup <<- c(webr_setup, code)
+    } else {
+      for (o in trimws(strsplit(pre, ",")[[1]])) {
+        txt <- paste(deparse(get(o, envir = envir), control = "all"), collapse = "\n")
+        # Umlaute unabhängig von der Spracheinstellung als \u{..}-Escapes
+        txt <- gsub("<U\\+([0-9A-Fa-f]{4,6})>", "\\\\u{\\1}", txt)
+        webr_setup <<- c(webr_setup, paste0(o, " <- ", txt))
+      }
+    }
+    invisible(NULL)
+  })
+}
 ```
 
 ::: {.lernziele}
@@ -35,6 +82,14 @@ Nach diesem Kapitel können Sie …
 - Lager- und Kommissioniersysteme: @tenhompel2010warehouse; @guenther2012produktion.
 - Übersicht zur Kommissionierplanung: @dekoster2007design.
 - Routing und Lagerplatzvergabe: @ratliff1983order; @hall1993distance; @petersen1999evaluation.
+:::
+
+::: {.content-visible when-format="html"}
+::: {.callout-tip appearance="simple"}
+## R-Code direkt im Browser ausführen
+
+Alle R-Codeblöcke dieses Kapitels laufen im Browser (webR), ohne dass Sie R installieren müssen. Ändern Sie den Code und klicken Sie auf **Run Code**. Beim ersten Aufruf lädt die Seite R und die Pakete; das dauert je nach Verbindung etwa 10 bis 30 Sekunden. Alle Objekte des Kapitels sind danach bereits vorhanden, Sie können also jeden Block für sich ausführen. Die Ausgabe unter einem Block zeigt jeweils das Ergebnis beim Erstellen des Readers.
+:::
 :::
 
 
@@ -252,6 +307,7 @@ strategien <- list(
 
 ```{r}
 #| label: chlk-zonen-plot
+#| webr-setup: false
 #| fig-cap: "Lagerplatzvergabe in drei Varianten (Farbe = ABC-Klasse des Artikels)"
 #| fig-height: 4
 
@@ -463,6 +519,7 @@ sapply(routen, weg_laenge)
 
 ```{r}
 #| label: chlk-routen-plot
+#| webr-setup: false
 #| fig-cap: "Kommissioniertouren für den Beispielauftrag"
 #| fig-height: 6
 
@@ -487,6 +544,237 @@ ggplot() +
 ```
 
 Im Beispiel ist **Return** am schlechtesten: Einige Picks liegen tief in den Gängen, und jeder Meter wird doppelt gelaufen. **S-Shape** durchläuft auch Gänge vollständig, in denen nur ein Artikel weit vorne liegt. **Largest Gap** vermeidet beides und liegt nur wenige Prozent über der optimalen Tour. Die optimale Tour kombiniert Elemente aller Strategien: Manche Gänge werden durchlaufen, andere von vorne oder von hinten angelaufen.
+
+### Selbst ausprobieren: Routing im Sushi@Home-Lager
+
+::: {.content-visible when-format="html"}
+Das Widget rechnet mit denselben Regeln wie die R-Funktionen oben: Gangabstand 4 m, Depot vorne links, hinterer Quergang bei 20 m. Die optimale Tour wird exakt mit dynamischer Programmierung bestimmt (bis 13 Positionen). Klicken Sie auf Regalfächer, um einen eigenen Auftrag zusammenzustellen, und vergleichen Sie die Strategien.
+
+```{ojs}
+//| echo: false
+{
+  // ---- Routing-Logik (identisch mit den R-Funktionen route_sshape, route_return, route_lgap, Optimum) ----
+  const Y = 20, N_GANG = 8, N_TIEF = 12, MAX_OPT = 13;
+  const gx = g => 4 * g;
+  const tiefeY = t => 1 + 1.5 * (t - 0.5);
+  const uniqSorted = a => [...new Set(a)].sort((p, q) => p - q);
+  const wegLaenge = wp => wp.slice(1).reduce((s, p, i) => s + Math.abs(p[0] - wp[i][0]) + Math.abs(p[1] - wp[i][1]), 0);
+  const distLager = (p, q) => p[0] === q[0] ? Math.abs(p[1] - q[1])
+    : Math.abs(p[0] - q[0]) + Math.min(p[1] + q[1], 2 * Y - p[1] - q[1]);
+  function routeSShape(pk) {
+    const g = uniqSorted(pk.map(p => p.gang)), m = g.length, wp = [[0, 0]]; let vorne = true;
+    g.forEach((gg, k) => {
+      const x = gx(gg), ys = pk.filter(p => p.gang === gg).map(p => p.y);
+      if (k === m - 1 && m % 2 === 1) wp.push([x, 0], [x, Math.max(...ys)], [x, 0]);
+      else if (vorne) { wp.push([x, 0], [x, Y]); vorne = false; }
+      else { wp.push([x, Y], [x, 0]); vorne = true; }
+    });
+    wp.push([0, 0]); return wp;
+  }
+  function routeReturn(pk) {
+    const wp = [[0, 0]];
+    uniqSorted(pk.map(p => p.gang)).forEach(gg => {
+      const x = gx(gg); wp.push([x, 0], [x, Math.max(...pk.filter(p => p.gang === gg).map(p => p.y))], [x, 0]);
+    });
+    wp.push([0, 0]); return wp;
+  }
+  function routeLGap(pk) {
+    const g = uniqSorted(pk.map(p => p.gang)), m = g.length;
+    if (m === 1) return routeReturn(pk);
+    const wp = [[0, 0], [gx(g[0]), 0], [gx(g[0]), Y]], mitte = g.slice(1, m - 1), vorneMax = {};
+    for (const j of mitte) {
+      const pts = [0, ...pk.filter(p => p.gang === j).map(p => p.y).sort((a, b) => a - b), Y];
+      let k = 0, best = -Infinity;
+      for (let i = 0; i < pts.length - 1; i++) if (pts[i + 1] - pts[i] > best) { best = pts[i + 1] - pts[i]; k = i; }
+      const x = gx(j); wp.push([x, Y]);
+      if (pts[k + 1] < Y) wp.push([x, pts[k + 1]], [x, Y]);
+      vorneMax[j] = pts[k];
+    }
+    const xl = gx(g[m - 1]); wp.push([xl, Y], [xl, 0]);
+    for (const j of [...mitte].reverse()) {
+      const x = gx(j), fm = vorneMax[j]; wp.push([x, 0]);
+      if (fm > 0) wp.push([x, fm], [x, 0]);
+    }
+    wp.push([0, 0]); return wp;
+  }
+  function routeOptimal(pk) {   // exakt mit dynamischer Programmierung (Held-Karp)
+    const P = [[0, 0], ...pk.map(p => [gx(p.gang), p.y])], n = P.length, m = n - 1, full = (1 << m) - 1;
+    const D = P.map(p => P.map(q => distLager(p, q)));
+    const C = new Float64Array((1 << m) * m).fill(Infinity), par = new Int8Array((1 << m) * m).fill(-1);
+    for (let j = 0; j < m; j++) C[(1 << j) * m + j] = D[0][j + 1];
+    for (let S = 1; S <= full; S++) for (let j = 0; j < m; j++) {
+      if (!(S & (1 << j))) continue; const c = C[S * m + j]; if (c === Infinity) continue;
+      for (let k = 0; k < m; k++) {
+        if (S & (1 << k)) continue; const S2 = S | (1 << k), v = c + D[j + 1][k + 1];
+        if (v < C[S2 * m + k] - 1e-9) { C[S2 * m + k] = v; par[S2 * m + k] = j; }
+      }
+    }
+    let best = Infinity, last = 0;
+    for (let j = 0; j < m; j++) { const v = C[full * m + j] + D[j + 1][0]; if (v < best) { best = v; last = j; } }
+    const order = []; let S = full, j = last;
+    while (j >= 0) { order.unshift(j + 1); const pj = par[S * m + j]; S &= ~(1 << j); j = pj; }
+    const tt = [0, ...order, 0], wp = [P[0]];
+    for (let k = 1; k < tt.length; k++) {
+      const p = P[tt[k - 1]], q = P[tt[k]];
+      if (p[0] !== q[0]) { const yy = (p[1] + q[1] <= 2 * Y - p[1] - q[1]) ? 0 : Y; wp.push([p[0], yy], [q[0], yy]); }
+      wp.push(q);
+    }
+    return { wp, order };
+  }
+
+  // ---- Voreingestellte Aufträge ----
+  const PRESETS = {
+    bsp: [[6, "L", 1, "Sushi-Reis 1 kg"], [2, "R", 9, "Sojasauce"], [7, "R", 8, "Stäbchen"], [3, "L", 10, "Bambusmatte"],
+          [1, "L", 12, "Sriracha"], [6, "R", 4, "Sushi-Bazooka"], [8, "L", 7, "Reis-Messbecher"], [6, "L", 9, "Sojaschälchen"]]
+          .map(([gang, seite, t, name]) => ({ gang, seite, t, y: tiefeY(t), name })),
+    kf5: [[1, 4], [2, 3], [2, 17], [4, 16], [5, 10], [7, 2]]
+          .map(([gang, y], i) => ({ gang, seite: "L", t: null, y, name: `Position ${i + 1}: Gang ${gang}, ${y} m` }))
+  };
+  const STRATS = [
+    { id: "S-Shape", f: routeSShape }, { id: "Return", f: routeReturn },
+    { id: "Largest Gap", f: routeLGap }, { id: "Optimal", f: null }];
+
+  // ---- Zustand ----
+  let picks = PRESETS.bsp.map(p => ({ ...p })), strat = "S-Shape";
+  const fmt = v => v.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+  // ---- DOM ----
+  const NS = "http://www.w3.org/2000/svg", s = 18, X0 = -2.6, YT = 22.2;
+  const W = (35.8 - X0) * s, H = (YT + 3.4) * s;
+  const px = x => (x - X0) * s, py = y => (YT - y) * s;
+  const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const root = document.createElement("div"); root.className = "lagerwidget";
+  root.innerHTML = `<style>
+    .lagerwidget{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.95rem}
+    .lagerwidget .lw-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+    .lagerwidget .lw-lab{font-weight:600;min-width:72px;color:#495057}
+    .lagerwidget button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.9rem;cursor:pointer;color:#212529}
+    .lagerwidget button:hover{background:#e9ecef}
+    .lagerwidget button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .lagerwidget svg{width:100%;height:auto;max-width:${W}px;display:block;margin:4px auto}
+    .lagerwidget .tile{fill:#E5E7EB;cursor:pointer}.lagerwidget .tile:hover{fill:#b6c6dd}
+    .lagerwidget .tile.pick{fill:#cfe0f6}
+    .lagerwidget .lw-route{fill:none;stroke:#C00000;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+    .lagerwidget table{width:100%;border-collapse:collapse;margin-top:6px}
+    .lagerwidget td{padding:3px 6px;border-top:1px solid #eef0f2;vertical-align:middle}
+    .lagerwidget tr.res{cursor:pointer}.lagerwidget tr.res:hover{background:#f6f8fa}
+    .lagerwidget tr.res.on td{background:#eaf2fd;font-weight:600}
+    .lagerwidget .bar{height:12px;background:#2780e3;border-radius:3px;opacity:.8}
+    .lagerwidget .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .lagerwidget .lw-hint{color:#6c757d;font-size:0.85rem}
+  </style>
+  <div class="lw-row"><span class="lw-lab">Auftrag</span>
+    <button data-p="bsp">Beispielauftrag (Starter-Kit)</button><button data-p="kf5">Kontrollfrage 5</button>
+    <button data-p="rnd">Zufällig (8 Positionen)</button><button data-p="clear">Leeren</button></div>
+  <div class="lw-row"><span class="lw-lab">Routing</span><span class="lw-strats"></span></div>
+  <div class="lw-hint">Klicken Sie auf ein Regalfach, um eine Position hinzuzufügen oder zu entfernen.</div>`;
+  const stratBox = root.querySelector(".lw-strats");
+  STRATS.forEach(st => { const b = document.createElement("button"); b.textContent = st.id; b.dataset.s = st.id; stratBox.appendChild(b); stratBox.append(" "); });
+
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Lagerlayout Sushi@Home mit Kommissioniertour" });
+  root.appendChild(svg);
+  el("rect", { x: px(-0.8), y: py(Y + 0.6), width: px(34.6) - px(-0.8), height: py(-0.6) - py(Y + 0.6), fill: "#fafbfc", rx: 6 }, svg);
+  const lab = (x, y, t, a = {}) => { const e = el("text", { x: px(x), y: py(y), "text-anchor": "middle", "font-size": 12, fill: "#6c757d", ...a }, svg); e.textContent = t; return e; };
+  lab(17, Y + 0.95, "hinterer Quergang"); lab(18, -1.05, "vorderer Quergang");
+  for (let g = 1; g <= N_GANG; g++) lab(gx(g), -2.4, `Gang ${g}`, { "font-weight": 600, fill: "#495057" });
+  const tiles = {};
+  for (let g = 1; g <= N_GANG; g++) for (const seite of ["L", "R"]) for (let t = 1; t <= N_TIEF; t++) {
+    const rx = gx(g) + (seite === "L" ? -1.5 : 1.5), y = tiefeY(t);
+    const r = el("rect", { class: "tile", x: px(rx - 0.475), y: py(y + 0.675), width: 0.95 * s, height: 1.35 * s, rx: 2 }, svg);
+    el("title", {}, r).textContent = `Gang ${g}, Seite ${seite}, Fach ${t} (${fmt(y)} m)`;
+    r.addEventListener("click", () => toggle(g, seite, t));
+    tiles[`${g}${seite}${t}`] = r;
+  }
+  el("rect", { x: px(-0.6), y: py(0.6), width: 1.2 * s, height: 1.2 * s, fill: "#212529" }, svg);
+  lab(0, -2.4, "Depot", { "font-weight": 600, fill: "#212529" });
+  const routeG = el("g", {}, svg), pickG = el("g", { "pointer-events": "none" }, svg);
+  const tbl = document.createElement("table"); root.appendChild(tbl);
+  const info = document.createElement("div"); info.className = "lw-hint"; info.style.marginTop = "6px"; root.appendChild(info);
+
+  function toggle(g, seite, t) {
+    const i = picks.findIndex(p => p.gang === g && p.seite === seite && p.t === t);
+    if (i >= 0) picks.splice(i, 1); else picks.push({ gang: g, seite, t, y: tiefeY(t), name: `Gang ${g}, Seite ${seite}, Fach ${t}` });
+    draw();
+  }
+  root.querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => {
+    const p = b.dataset.p;
+    if (p === "clear") picks = [];
+    else if (p === "rnd") {
+      const all = []; for (let g = 1; g <= N_GANG; g++) for (const seite of ["L", "R"]) for (let t = 1; t <= N_TIEF; t++) all.push({ gang: g, seite, t });
+      for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+      picks = all.slice(0, 8).map(p => ({ ...p, y: tiefeY(p.t), name: `Gang ${p.gang}, Seite ${p.seite}, Fach ${p.t}` }));
+    } else picks = PRESETS[p].map(q => ({ ...q }));
+    draw();
+  }));
+  stratBox.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { strat = b.dataset.s; draw(); }));
+
+  function draw() {
+    // Ergebnisse aller Strategien
+    const res = {}; let optOrder = null;
+    if (picks.length) {
+      for (const st of STRATS) {
+        if (st.f) res[st.id] = st.f(picks);
+        else if (picks.length <= MAX_OPT) { const o = routeOptimal(picks); res[st.id] = o.wp; optOrder = o.order; }
+      }
+    }
+    const len = Object.fromEntries(Object.entries(res).map(([k, wp]) => [k, wegLaenge(wp)]));
+    // Fächer und Picks
+    Object.values(tiles).forEach(r => r.classList.remove("pick"));
+    pickG.replaceChildren();
+    picks.forEach((p, i) => {
+      if (p.t) tiles[`${p.gang}${p.seite}${p.t}`].classList.add("pick");
+      const cx = px(gx(p.gang) + (p.seite === "L" ? -1.5 : 1.5)), cy = py(p.y);
+      el("circle", { cx, cy, r: 6.5, fill: "#2A7ACA", stroke: "#fff", "stroke-width": 1.5 }, pickG);
+      if (strat === "Optimal" && optOrder) {
+        const k = optOrder.indexOf(i + 1) + 1;
+        const t = el("text", { x: cx + (p.seite === "L" ? -11 : 11), y: cy + 4, "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: "#C00000" }, pickG);
+        t.textContent = k;
+      }
+    });
+    // Route
+    routeG.replaceChildren();
+    const wp = res[strat];
+    if (wp && wp.length > 1) {
+      const path = el("path", { class: "lw-route", d: "M" + wp.map(p => `${px(p[0])},${py(p[1])}`).join("L") }, routeG);
+      const L = path.getTotalLength ? path.getTotalLength() : 0;
+      if (L > 0 && path.animate) path.animate([{ strokeDasharray: `${L} ${L}`, strokeDashoffset: L }, { strokeDasharray: `${L} ${L}`, strokeDashoffset: 0 }],
+        { duration: Math.min(2600, 500 + L * 0.9), easing: "ease-in-out" });
+    }
+    // Tabelle
+    const maxL = Math.max(1, ...Object.values(len)), opt = len["Optimal"];
+    tbl.innerHTML = "";
+    for (const st of STRATS) {
+      const tr = document.createElement("tr"); tr.className = "res" + (st.id === strat ? " on" : "");
+      const v = len[st.id];
+      const rel = (v !== undefined && opt) ? (v === opt ? "Optimum" : `+${fmt(100 * (v / opt - 1))} %`) : "";
+      const txt = v === undefined ? (picks.length > MAX_OPT && st.id === "Optimal" ? `– (bis ${MAX_OPT} Pos.)` : "–") : `${fmt(v)} m`;
+      tr.innerHTML = `<td style="width:110px">${st.id}</td><td><div class="bar" style="width:${v ? 100 * v / maxL : 0}%"></div></td>
+        <td class="num" style="width:90px">${txt}</td><td class="num" style="width:90px;color:#6c757d">${rel}</td>`;
+      tr.addEventListener("click", () => { strat = st.id; draw(); });
+      tbl.appendChild(tr);
+    }
+    stratBox.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.s === strat));
+    const ng = uniqSorted(picks.map(p => p.gang)).length;
+    info.textContent = picks.length ? `${picks.length} Positionen in ${ng} Gängen. Gangabstand 4 m, Fachbreite 1,5 m, hinterer Quergang bei ${Y} m.` : "Noch keine Positionen gewählt.";
+    root.value = { picks: picks.map(p => ({ ...p })), laengen: len };
+    root.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  draw();
+  return root;
+}
+```
+
+**Aufgaben**
+
+1. Laden Sie den Beispielauftrag und vollziehen Sie für jede Strategie die Route nach. Wo verschenkt S-Shape Weg, wo Return?
+2. Stellen Sie einen Auftrag zusammen, bei dem **Return** kürzer ist als **S-Shape**. Was haben die Positionen gemeinsam?
+3. Finden Sie einen Auftrag, bei dem **Largest Gap** schlechter abschneidet als S-Shape.
+4. Lösen Sie Kontrollfrage 5 zuerst von Hand und prüfen Sie Ihr Ergebnis dann mit dem Widget.
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget, mit dem Sie eigene Aufträge zusammenstellen und die Routingstrategien vergleichen können.
+:::
 
 ## Lagerplatzvergabe und Routing gemeinsam bewerten
 
@@ -524,6 +812,11 @@ two_opt <- function(t, D) {
   }
   t
 }
+```
+
+```{r}
+#| label: chlk-simulation-lauf
+#| webr-precompute: "auftraege, sim"
 
 set.seed(2026)
 auftraege <- replicate(300, sample(n_sku, sample(5:10, 1), prob = zugriffe),
@@ -543,6 +836,7 @@ sim <- imap_dfr(strategien, function(zuo, name) {
 
 ```{r}
 #| label: chlk-sim-plot
+#| webr-setup: false
 #| fig-cap: "Mittlere Weglänge je Auftrag nach Lagerplatzvergabe und Routing"
 
 sim |>
@@ -624,3 +918,14 @@ Auf der R-Seite haben Sie Gitter mit `expand.grid()` erzeugt, Layouts mit `geom_
 ## Übungen und Fallstudie
 Aufgaben zur Klausurvorbereitung mit ausklappbaren Musterlösungen (Teil 1) und eine vertiefende Gruppenfallstudie (Teil 2) zu diesem Kapitel finden Sie in **[Fallstudie 7: Lagerplanung und Kommissionierung](https://tkirschstein.github.io/SCM_BDBM/case_studies/case_study_07_lager_kommissionierung)**.
 :::
+
+```{r}
+#| label: chlk-webr-setup
+#| echo: false
+
+# Versteckte webR-Setup-Zelle (nur HTML): lädt beim Öffnen der Seite alle Objekte des Kapitels
+if (webr_html) {
+  knitr::asis_output(paste0("```{webr-r}\n#| context: setup\n",
+                            paste(webr_setup, collapse = "\n"), "\n```\n"))
+}
+```

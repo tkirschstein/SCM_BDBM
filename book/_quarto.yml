@@ -2,7 +2,7 @@ project:
   type: book
   output-dir: ../docs/book
   execute-dir: project
-
+ 
 book:
   title: "Supply Chain Management & Distribution"
   subtitle: "Begleitendes Lehrbuch zur Vorlesung"

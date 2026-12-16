@@ -1,3 +1,8 @@
+---
+# Interaktive Grafiken (plotly/leaflet): im PDF ausgelassen statt Abbruch
+always_allow_html: true
+---
+
 # Ziele, Zielkonflikte und Logistikkosten {#sec-logistikkosten}
 
 ```{r}
@@ -122,6 +127,7 @@ Zur Veranschaulichung reduziert man das Zielsystem häufig auf vier zentrale, st
 
 ```{r}
 #| label: ch3-tetraeder
+#| output: !expr knitr::is_html_output()
 #| fig-cap: "Das Tetraeder der Zielkonflikte: Qualität, Geschwindigkeit, Kosten und Flexibilität/Resilienz stehen in einem gegenseitigen Spannungsfeld."
 #| fig-alt: "Dreidimensionale Pyramide (Tetraeder) mit den vier Eckpunkten Qualität, Geschwindigkeit, Kosten und Flexibilität/Resilienz."
 
@@ -173,12 +179,49 @@ fig_tetraeder <- plot_ly() |>
 fig_tetraeder
 ```
 
+```{r}
+#| label: ch3-tetraeder-pdf
+#| echo: false
+#| eval: !expr knitr::is_latex_output()
+#| fig-width: 6
+#| fig-height: 4.5
+#| fig-cap: "Das Tetraeder der Zielkonflikte: Qualität, Geschwindigkeit, Kosten und Flexibilität/Resilienz stehen in einem gegenseitigen Spannungsfeld. In der HTML-Fassung lässt sich die Grafik drehen."
+#| fig-alt: "Pyramide (Tetraeder) mit den vier Eckpunkten Qualität, Geschwindigkeit, Kosten und Flexibilität/Resilienz; verdeckte Kanten gestrichelt."
+
+# Statische Ansicht für das PDF: die 3D-Eckpunkte werden in die Ebene projiziert
+# (Blick leicht von oben; die Ecke "Geschwindigkeit" liegt hinten)
+e <- 20 * pi / 180
+proj <- transform(eckpunkte, px = x, py = z * cos(e) + y * sin(e))
+flaechen <- do.call(rbind, lapply(1:4, function(f) {
+  idx <- c(flaechen_i[f], flaechen_j[f], flaechen_k[f]) + 1
+  data.frame(flaeche = factor(f), px = proj$px[idx], py = proj$py[idx])
+}))
+kanten <- do.call(rbind, combn(4, 2, function(p) data.frame(
+  x = proj$px[p[1]], y = proj$py[p[1]], xend = proj$px[p[2]], yend = proj$py[p[2]],
+  verdeckt = 2 %in% p), simplify = FALSE))
+
+ggplot() +
+  geom_polygon(data = flaechen, aes(px, py, group = flaeche, fill = flaeche), alpha = 0.35) +
+  geom_segment(data = kanten, aes(x, y, xend = xend, yend = yend, linetype = verdeckt),
+               colour = cols$border, linewidth = 0.6, show.legend = FALSE) +
+  scale_linetype_manual(values = c(`FALSE` = "solid", `TRUE` = "dashed")) +
+  geom_point(data = proj, aes(px, py), size = 2.5, colour = cols$border) +
+  geom_label(data = proj, aes(px, py, label = ziel), vjust = c(1.6, -0.6, 1.6, -0.6),
+             size = 3.6, label.size = 0, fill = "white", colour = cols$text) +
+  scale_fill_manual(values = c(cols$mid, cols$atp, cols$strat, cols$top), guide = "none") +
+  coord_equal(clip = "off") +
+  scale_x_continuous(expand = expansion(mult = 0.15)) +
+  scale_y_continuous(expand = expansion(mult = c(0.12, 0.12))) +
+  theme_void()
+```
+
 Konkrete Logistiksysteme lassen sich dann als **Zielprofile** innerhalb dieses Spannungsfelds charakterisieren. Ein Express-Kurierdienst positioniert sich z. B. nahe an der Ecke "Geschwindigkeit" — zulasten der Kosten. Ein auf Kosteneffizienz getrimmter Seefracht-Massentransport liegt dagegen nahe der Ecke "Kosten" — zulasten der Lieferzeit. Ein Zulieferer in einer Just-in-Sequence-Fertigung wiederum muss auf der Kante zwischen Flexibilität und Geschwindigkeit operieren, da er auf kurzfristige Abrufänderungen reagieren *und* dennoch termingenau liefern muss.
 
 Statt der vier verdichteten Dimensionen lassen sich auch die vier Ursprungsgrößen **Lieferzeit**, **Lieferzuverlässigkeit**, **Lieferflexibilität** und **Logistikkosten** in einem sogenannten **Zielprofil-Diagramm** (auch Radar- oder Spinnendiagramm) abbilden. Jede Achse repräsentiert eine Zielgröße; ein konkretes System wird durch ein Polygon dargestellt, dessen Eckpunkte den erreichten Ausprägungen entsprechen. Vergleicht man mehrere Systeme (oder Systemalternativen) auf diese Weise, werden Unterschiede in der strategischen Positionierung sofort sichtbar — ein System mit einem "spitzen", einseitig ausgerichteten Profil verfolgt eine klare Fokus-Strategie, während ein ausgeglicheneres Profil auf einen Kompromiss zwischen den Zielen setzt.
 
 ```{r}
 #| label: ch3-zielprofile
+#| output: !expr knitr::is_html_output()
 #| fig-cap: "Zielprofile: vier Logistiksysteme mit unterschiedlicher Positionierung zwischen kurzen Lieferzeiten, hoher Lieferzuverlässigkeit, großer Lieferflexibilität und niedrigen Logistikkosten."
 #| fig-alt: "Radardiagramm mit vier Achsen (Lieferzeit, Lieferzuverlässigkeit, Lieferflexibilität, Logistikkosten) und vier eingezeichneten Zielprofilen."
 
@@ -218,6 +261,42 @@ fig_zielprofile <- fig_zielprofile |>
   )
 
 fig_zielprofile
+```
+
+```{r}
+#| label: ch3-zielprofile-pdf
+#| echo: false
+#| eval: !expr knitr::is_latex_output()
+#| fig-width: 6.5
+#| fig-height: 5
+#| fig-cap: "Zielprofile: vier Logistiksysteme mit unterschiedlicher Positionierung zwischen kurzen Lieferzeiten, hoher Lieferzuverlässigkeit, großer Lieferflexibilität und niedrigen Logistikkosten."
+#| fig-alt: "Radardiagramm mit vier Achsen (Lieferzeit, Lieferzuverlässigkeit, Lieferflexibilität, Logistikkosten) und vier eingezeichneten Zielprofilen."
+
+# Statisches Radardiagramm für das PDF: Polarkoordinaten von Hand in x/y umrechnen
+# (wie in plotly: erste Achse rechts, dann gegen den Uhrzeigersinn)
+winkel <- 2 * pi * (seq_along(achsen) - 1) / length(achsen)
+radar <- do.call(rbind, lapply(seq_len(nrow(zielprofile)), function(i) {
+  r <- as.numeric(zielprofile[i, -1])
+  data.frame(profil = zielprofile$profil[i], x = r * cos(winkel), y = r * sin(winkel))
+}))
+gitter <- do.call(rbind, lapply(c(2, 4, 6, 8, 10), function(r)
+  data.frame(r = r, x = r * cos(winkel), y = r * sin(winkel))))
+farben <- c("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728")   # Standardfarben von plotly
+
+ggplot() +
+  geom_polygon(data = gitter, aes(x, y, group = r), fill = NA, colour = "grey85") +
+  annotate("segment", x = 0, y = 0, xend = 10 * cos(winkel), yend = 10 * sin(winkel), colour = "grey75") +
+  annotate("text", x = 0.3, y = c(2, 4, 6, 8, 10) + 0.4, label = c(2, 4, 6, 8, 10),
+           size = 2.8, colour = "grey50", hjust = 0) +
+  geom_polygon(data = radar, aes(x, y, fill = profil, colour = profil), alpha = 0.25, linewidth = 0.8) +
+  annotate("text", x = 10.8 * cos(winkel), y = 11 * sin(winkel), label = achsen, size = 3.4,
+           hjust = c(0, 0.5, 1, 0.5), vjust = c(0.5, 0, 0.5, 1), colour = cols$text) +
+  scale_fill_manual(values = farben) + scale_colour_manual(values = farben) +
+  coord_equal(clip = "off") +
+  scale_x_continuous(expand = expansion(mult = 0.55)) +
+  scale_y_continuous(expand = expansion(mult = 0.1)) +
+  labs(fill = NULL, colour = NULL) +
+  theme_void() + theme(legend.position = "bottom")
 ```
 
 Beide Darstellungen — Tetraeder und Zielprofil — transportieren dieselbe Botschaft: Logistik- und SCM-Entscheidungen sind fast immer **Abwägungsentscheidungen**. Es geht nicht darum, "das beste" System schlechthin zu finden, sondern dasjenige Zielprofil zu wählen, das am besten zur übergeordneten Wettbewerbsstrategie passt — eine unmittelbare Fortsetzung des in Kapitel [-@sec-strategic-fit] behandelten Strategic-Fit-Gedankens [@chopra2025supply].
