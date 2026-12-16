@@ -244,7 +244,8 @@ for (t in seq_len(n_t)) {
   netto_dyn[t]     <- netto_vor + lieferung_dyn[t] - nachfrage[t]
 
   # 3. disponibler Bestand = Nettobestand + noch offene Bestellungen
-  offen <- if (t == 1) 0 else sum(bestellung_dyn[max(1, t - wbz_s + 1):(t - 1)])
+  vorperioden <- seq_len(t - 1)                # bei t = 1 leer
+  offen <- sum(bestellung_dyn[vorperioden[vorperioden >= t - wbz_s + 1]])
   dispo_dyn[t] <- netto_dyn[t] + offen
 
   # 4. Auffuellen auf den (neu geschaetzten) Ziellagerbestand
@@ -412,8 +413,11 @@ for (s in seq_len(n_stufen)) {
     S_t <- (wbz + 1) * mu_hat + z_alpha * sigma_hat * sqrt(wbz + 1)
 
     # offene Bestellungen: die noch nicht gelieferten Bestellungen
-    # der letzten (wbz - 1) Perioden
-    off_index <- seq.int(max(1L, t - wbz + 1L), t - 1L)
+    # der letzten (wbz - 1) Perioden. seq_len() statt seq.int(von, bis):
+    # bei wbz = 1 muss die Indexfolge leer sein, seq.int(t, t - 1) zählt
+    # dagegen rückwärts und würde bereits gelieferte Bestellungen mitzählen
+    off_index <- seq_len(t - 1L)
+    off_index <- off_index[off_index >= t - wbz + 1L]
     offene <- if (t == 1L || length(off_index) == 0L) {
       0
     } else {
@@ -519,6 +523,175 @@ tibble(
 ```
 
 Die Tabelle zeigt: Mit jedem zusätzlichen Tag Wiederbeschaffungszeit steigt der erforderliche Ziellagerbestand – und mit ihm die Bandbreite, innerhalb derer Bestellmengen schwanken können. Kürzere Lieferzeiten wirken daher doppelt: Sie reduzieren nicht nur den benötigten Sicherheitsbestand (das kennen wir bereits aus dem Pooling-Kapitel), sondern dämpfen auch die Weitergabe von Prognoseschwankungen entlang der Kette.
+
+### Selbst ausprobieren: Bullwhip-Simulator
+
+::: {.content-visible when-format="html"}
+Das Widget simuliert dieselbe dreistufige Kette wie der R-Exkurs oben: Order-up-to-Regel mit rollierender Schätzung von $\mu$ und $\sigma$, Anfangsbestand 660 Boxen, 30 Perioden. Mit den Startwerten ergeben sich dieselben Varianzverhältnisse wie in der Tabelle des Exkurses. Ändern Sie Wiederbeschaffungszeit, Schätzfenster und Servicegrad und vergleichen Sie die Verläufe. Alle drei Diagramme haben dieselbe Skala, damit die Verstärkung sichtbar wird.
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:330px;flex:1 1 330px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    for (const t of ticks(y0, y1)) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, 0); }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- mehrstufige Simulation (wie ch8-mehrstufig-sim) ----------
+  const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const sd = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+  const variance = a => sd(a) ** 2;
+  function qnorm95(alpha) {   // kleine Inverse für Servicegrade (Acklam, ausreichend genau)
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.3577518672690, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    if (alpha > 1 - 0.02425) { const q = Math.sqrt(-2 * Math.log(1 - alpha)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    const q = alpha - 0.5, r = q * q;
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+  }
+  function simuliereKette(kunde, nStufen, wbz, fenster, servicegrad, anfang, infoTeilen) {
+    const T = kunde.length, z = qnorm95(servicegrad);
+    const beob = [], best = [];
+    for (let s = 0; s < nStufen; s++) {
+      beob.push(new Array(T).fill(0)); best.push(new Array(T).fill(0));
+      let nettoVor = anfang;
+      for (let t = 0; t < T; t++) {
+        beob[s][t] = s === 0 ? kunde[t] : best[s - 1][t];
+        const lief = t >= wbz ? best[s][t - wbz] : 0;
+        const netto = nettoVor + lief - beob[s][t];
+        const reihe = infoTeilen ? kunde : beob[s];          // Informationsteilung: alle schätzen aus Endkundendaten
+        const hist = reihe.slice(Math.max(0, t - fenster), t);
+        let muH, sdH;
+        if (hist.length === 0) { muH = reihe[t]; sdH = 0; } else { muH = mean(hist); sdH = hist.length > 1 ? sd(hist) : 0; }
+        const S = (wbz + 1) * muH + z * sdH * Math.sqrt(wbz + 1);
+        let offen = 0; for (let k = Math.max(0, t - wbz + 1); k <= t - 1; k++) offen += best[s][k];   // noch nicht gelieferte Bestellungen
+        best[s][t] = Math.max(0, S - (netto + offen));
+        nettoVor = netto;
+      }
+    }
+    return { beob, best, B: best.map(o => variance(o) / variance(kunde)), Bvor: best.map((o, i) => variance(o) / variance(i === 0 ? kunde : best[i - 1])) };
+  }
+  function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+  function normalReihe(T, mu, sigma, seed) { const u = rng(seed); return Array.from({ length: T }, () => { const z = Math.sqrt(-2 * Math.log(u() + 1e-12)) * Math.cos(2 * Math.PI * u()); return Math.max(0, Math.round(mu + sigma * z)); }); }
+
+  // ---------- Oberfläche ----------
+  const STUFEN = ["Filiale Frankfurt", "SushiFresh GmbH", "Nord-Fisch KG"], T = 30;
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  let muster = "sprung", seed = 7, info = false;
+  const upd = () => draw();
+  const sl = slider("Wiederbeschaffungszeit l", { min: 1, max: 6, step: 1, value: 2, unit: "Perioden" }, upd);
+  const sf = slider("Schätzfenster p", { min: 2, max: 12, step: 1, value: 4, unit: "Perioden" }, upd);
+  const sa = slider("Servicegrad α", { min: 0.5, max: 0.99, step: 0.01, value: 0.95, show: v => fmt(100 * v, 0) + " %" }, upd);
+  const sj = slider("Nachfrage ab Periode 7", { min: 160, max: 400, step: 10, value: 280, unit: "Boxen" }, upd);
+  const btn = (txt, id) => h("button", { "data-m": id, onclick: () => { muster = id; if (id === "zufall") seed++; draw(); } }, txt);
+  const mrow = h("div", { class: "row" }, h("span", { class: "lab" }, "Endkundennachfrage"),
+    btn("Sprung 220 → … (Reader)", "sprung"), btn("Zufällig N(280; 55), neu ziehen", "zufall"), btn("Konstant 280", "konst"));
+  const binfo = h("button", { onclick: () => { info = !info; draw(); } }, "Informationsteilung: aus");
+  root.append(mrow, h("div", { class: "row" }, sl.el, sf.el), h("div", { class: "row" }, sa.el, sj.el),
+    h("div", { class: "row" }, binfo, h("span", { class: "hint" }, "Mit Informationsteilung schätzen alle Stufen μ und σ aus der Endkundennachfrage statt aus den Bestellungen ihres Kunden.")));
+  const kp = h("div", { class: "kpis" }), plots = h("div", {}), tab = h("table"), note = h("div", { class: "hint" });
+  root.append(kp, plots, tab, note);
+
+  function draw() {
+    root.querySelectorAll("[data-m]").forEach(b => b.classList.toggle("on", b.dataset.m === muster));
+    binfo.classList.toggle("on", info); binfo.textContent = "Informationsteilung: " + (info ? "an" : "aus");
+    sj.el.style.opacity = muster === "sprung" ? 1 : 0.4;
+    const kunde = muster === "sprung" ? [...Array(6).fill(220), ...Array(T - 6).fill(sj.v)]
+      : muster === "konst" ? Array(T).fill(280) : normalReihe(T, 280, 55, seed);
+    const r = simuliereKette(kunde, 3, sl.v, sf.v, sa.v, 660, info);
+    const chen = 1 + 2 * sl.v / sf.v + 2 * sl.v ** 2 / sf.v ** 2;
+    kp.replaceChildren(...STUFEN.map((s, i) => kpi(`B ${s}`, Number.isFinite(r.B[i]) ? fmt(r.B[i], 1) : "–", i === 2)),
+      kpi("Schranke nach Chen et al.", fmt(chen, 2)));
+    // gemeinsame y-Achse, damit die Verstärkung sichtbar wird
+    const ymax = Math.max(...kunde, ...r.best.flat()) * 1.05;
+    plots.replaceChildren(h("div", { class: "grid" }, STUFEN.map((s, i) => {
+      const c = chart(380, 230, 1, T, 0, ymax, "Periode", "Boxen", { l: 48, r: 10, t: 10, b: 36 });
+      c.line(r.beob[i].map((y, t) => [t + 1, y]), COL.grey, 2, "4 3");
+      c.line(r.best[i].map((y, t) => [t + 1, y]), i === 0 ? COL.blue : i === 1 ? COL.orange : COL.red, 2.5);
+      return h("div", {}, h("div", { class: "lab" }, `${i + 1}. ${s}`), c.svg);
+    })));
+    tab.innerHTML = "<tr><th>Stufe</th><th>beobachtete Nachfrage</th><th>Bestellungen</th><th>B ggü. Endkunde</th><th>B ggü. Vorstufe</th></tr>" +
+      STUFEN.map((s, i) => `<tr><td>${s}</td><td>${i === 0 ? "Endkunde" : STUFEN[i - 1]}</td><td>an ${i === 2 ? "Vorlieferant" : STUFEN[i + 1]}</td><td>${Number.isFinite(r.B[i]) ? fmt(r.B[i], 2) : "–"}</td><td>${Number.isFinite(r.Bvor[i]) ? fmt(r.Bvor[i], 2) : "–"}</td></tr>`).join("");
+    note.innerHTML = `Grau gestrichelt: Nachfrage, die die Stufe sieht. Farbig: ihre Bestellungen. Alle drei Diagramme haben dieselbe Skala. ` +
+      (muster === "konst" ? "Bei konstanter Nachfrage entsteht kein Bullwhip-Effekt (B nicht definiert, da Var(d) = 0)." :
+       `Die Schranke 1 + 2l/p + 2l²/p² gilt für eine Stufe bei unabhängiger, identisch verteilter Nachfrage (am besten mit „Zufällig“ prüfen).`);
+    root.value = { B: r.B };
+  }
+  draw();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Erhöhen Sie die Wiederbeschaffungszeit von 2 auf 4 Perioden. Wie verändert sich das Varianzverhältnis bei Nord-Fisch?
+2. Verlängern Sie das Schätzfenster auf 10 Perioden. Welche Wirkung hat das, und was ist der Preis dafür?
+3. Schalten Sie die Informationsteilung ein. Warum sinkt der Bullwhip-Effekt bei den vorgelagerten Stufen?
+4. Wählen Sie „Zufällig“ und vergleichen Sie das Varianzverhältnis der Filiale mit der Schranke von @chen2000quantifying. Ziehen Sie mehrmals neu.
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: Bullwhip-Simulator mit Reglern für Wiederbeschaffungszeit, Schätzfenster und Servicegrad.
+:::
 
 ## Ursachen des Bullwhip-Effekts
 

@@ -831,6 +831,162 @@ ggplot(einsparung_df, aes(x = n, y = einsparung)) +
 
 Dieser abnehmende Grenznutzen ist der ökonomische Grund, warum Unternehmen in der Praxis selten beliebig viele Lagerstandorte vollständig zentralisieren: Die ersten wenigen zusammengelegten Standorte bringen den größten Effekt, während weitere Zentralisierung nur noch kleine zusätzliche Einsparungen bei gleichzeitig steigenden Transport- und Koordinationskosten bringt (analog zum Chaining-Argument weiter oben). Zudem gilt das Quadratwurzelgesetz in dieser einfachen Form nur unter der Annahme **unabhängiger** Nachfrage ($\rho=0$) und **identischer** Standorte — bei positiv korrelierten oder unterschiedlich großen Standorten fällt die Einsparung, wie in den vorigen Abschnitten gezeigt, entsprechend geringer aus.
 
+### Selbst ausprobieren: Pooling-Rechner
+
+::: {.content-visible when-format="html"}
+Das Widget berechnet den Sicherheitsbestand der SushiFresh-Filialen dezentral und zentral wie oben; mit allen sechs Filialen, $\rho = 0$ und $\alpha = 95\,\%$ ergeben sich die bekannten 289,5 und 127,5 Boxen. Für die Korrelation nimmt das Widget vereinfachend an, dass alle Filialpaare dieselbe Korrelation $\rho$ haben. Dann gilt $\operatorname{Var}\big(\sum_i D_i\big) = (1-\rho)\sum_i \sigma_i^2 + \rho \big(\sum_i \sigma_i\big)^2$. Die Restmengenkosten folgen der Fallstudie oben (Produktion von $\mu + z_\alpha \sigma$, Überdeckungskosten $c^o$).
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:330px;flex:1 1 330px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    for (const t of ticks(y0, y1)) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, 0); }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- Lagerbestandspooling (wie im Kapitel) ----------
+  const dnormP = z => Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
+  function pnormP(z) { const t = 1 / (1 + 0.2316419 * Math.abs(z)); const p = dnormP(z) * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z >= 0 ? 1 - p : p; }
+  function qnormP(p) {
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.3577518672690, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    let x;
+    if (p > 1 - 0.02425) { const q = Math.sqrt(-2 * Math.log(1 - p)); x = -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    else { const q = p - 0.5, r = q * q; x = (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); }
+    return x;
+  }
+  // Gleiche Korrelation rho zwischen allen Paaren: Var(Summe) = (1 - rho) * Σσ² + rho * (Σσ)²
+  function pooling(sigmas, rho, alpha, co) {
+    const z = qnormP(alpha), s1 = sigmas.reduce((a, b) => a + b, 0), s2 = sigmas.reduce((a, b) => a + b * b, 0), n = sigmas.length;
+    const sigZen = Math.sqrt(Math.max(0, (1 - rho) * s2 + rho * s1 * s1));
+    const dez = z * s1, zen = z * sigZen, Lm = dnormP(z) + z * pnormP(z);
+    const ideal = n > 0 ? 1 - 1 / Math.sqrt(n) : 0;           // Quadratwurzelgesetz (identisch, unabhängig)
+    return { z, dez, zen, sigZen, einsp: dez > 0 ? 1 - zen / dez : 0, ideal, rhoMin: n > 1 ? -1 / (n - 1) : -1,
+             restDez: s1 * Lm, restZen: sigZen * Lm, kostDez: s1 * Lm * co * 365, kostZen: sigZen * Lm * co * 365 };
+  }
+
+  // ---------- Oberfläche ----------
+  const FIL = [["Wiesbaden", 120, 25], ["Mainz", 150, 30], ["Frankfurt", 280, 55], ["Rüsselsheim", 90, 20], ["Darmstadt", 110, 24], ["Offenbach", 95, 22]];
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  const aktiv = FIL.map(() => true);
+  const upd = () => draw();
+  const frow = h("div", { class: "row" }, h("span", { class: "lab" }, "Gepoolte Filialen"),
+    FIL.map(([n, mu, s], i) => h("button", { class: "on", "data-i": i, onclick: e => { aktiv[i] = !aktiv[i]; draw(); } }, `${n} (σ = ${s})`)));
+  const srho = slider("Korrelation ρ zwischen allen Filialen", { min: -0.2, max: 1, step: 0.05, value: 0, digits: 2 }, upd);
+  const sa = slider("Servicegrad α", { min: 0.8, max: 0.995, step: 0.005, value: 0.95, show: v => fmt(100 * v, 1) + " %" }, upd);
+  const sco = slider("Überdeckungskosten cᵒ", { min: 1, max: 6, step: 0.5, value: 3, unit: "€/Box", digits: 1 }, upd);
+  root.append(frow, h("div", { class: "row" }, srho.el, sa.el), h("div", { class: "row" }, sco.el));
+  const kp = h("div", { class: "kpis" }), grid = h("div", { class: "grid" }), note = h("div", { class: "hint" });
+  root.append(kp, grid, note);
+
+  function draw() {
+    frow.querySelectorAll("[data-i]").forEach(b => b.classList.toggle("on", aktiv[+b.dataset.i]));
+    const sig = FIL.filter((_, i) => aktiv[i]).map(f => f[2]), n = sig.length;
+    kp.replaceChildren(); grid.replaceChildren(); note.textContent = "";
+    if (n < 2) { kp.append(h("div", { class: "warn" }, "Für Pooling mindestens zwei Filialen auswählen.")); return; }
+    let rho = srho.v; const r0 = pooling(sig, rho, sa.v, sco.v);
+    if (rho < r0.rhoMin) { rho = r0.rhoMin; note.innerHTML = `<span class="warn">Bei ${n} Filialen ist eine gemeinsame Korrelation von höchstens ${fmt(r0.rhoMin, 2)} nach unten möglich; gerechnet wird mit ρ = ${fmt(rho, 2)}.</span> `; }
+    const r = pooling(sig, rho, sa.v, sco.v);
+    kp.append(kpi("z_α", fmt(r.z, 3)), kpi("SB dezentral", fmt(r.dez, 1) + " Boxen"), kpi("SB zentral", fmt(r.zen, 1) + " Boxen", true),
+      kpi("Einsparung", fmt(100 * r.einsp, 1) + " %", true), kpi("Quadratwurzelgesetz (identisch, ρ = 0)", fmt(100 * r.ideal, 1) + " %"),
+      kpi("Restmengenkosten gespart", fmt(r.kostDez - r.kostZen, 0) + " €/Jahr"));
+    // Balken: Sicherheitsbestand dezentral je Filiale gestapelt vs. zentral
+    const W = 460, H = 280, mx = Math.max(r.dez, 1) * 1.1;
+    const c1 = chart(W, H, 0, 2, 0, mx, "", "Sicherheitsbestand (Boxen)", { l: 52, r: 14, t: 12, b: 38, noX: true });
+    const bw = (c1.X(1) - c1.X(0)) * 0.5; let acc = 0;
+    const pal = ["#2780e3", "#0B6E4F", "#D97B29", "#6f42c1", "#2D9E8E", "#C00000"];
+    FIL.forEach((f, i) => { if (!aktiv[i]) return; const hgt = r.z * f[2]; sv("rect", { x: c1.X(0.5) - bw / 2, y: c1.Y(acc + hgt), width: bw, height: c1.Y(acc) - c1.Y(acc + hgt), fill: pal[i], opacity: 0.8 }, c1.svg); acc += hgt; });
+    sv("rect", { x: c1.X(1.5) - bw / 2, y: c1.Y(r.zen), width: bw, height: c1.Y(0) - c1.Y(r.zen), fill: COL.orange }, c1.svg);
+    c1.text(0.5, -mx * 0.06, "dezentral", COL.navy, "middle", 12); c1.text(1.5, -mx * 0.06, "zentral", COL.navy, "middle", 12);
+    c1.text(0.5, r.dez + mx * 0.02, fmt(r.dez, 1), COL.navy, "middle"); c1.text(1.5, r.zen + mx * 0.02, fmt(r.zen, 1), COL.orange, "middle");
+    // Einsparung über rho
+    const rhos = []; for (let x = Math.max(-0.2, r0.rhoMin); x <= 1.0001; x += 0.01) rhos.push(x);
+    const c2 = chart(W, H, Math.max(-0.2, r0.rhoMin), 1, 0, 100, "Korrelation ρ", "Einsparung (%)");
+    c2.line(rhos.map(x => [x, 100 * pooling(sig, x, sa.v, sco.v).einsp]), COL.green, 2.5);
+    c2.dot(rho, 100 * r.einsp, COL.orange, 6); c2.vline(0, COL.grey, "", "3 3");
+    grid.append(h("div", {}, h("div", { class: "lab" }, "Sicherheitsbestand dezentral (je Filiale gestapelt) und zentral"), c1.svg),
+                h("div", {}, h("div", { class: "lab" }, "Einsparung durch Pooling in Abhängigkeit von ρ"), c2.svg));
+    note.innerHTML += `Zentral: σ = ${fmt(r.sigZen, 1)} statt Σσ = ${fmt(sig.reduce((a, b) => a + b, 0), 0)}. Restmengen bei Produktion von μ + z·σ: dezentral ${fmt(r.restDez, 1)}, zentral ${fmt(r.restZen, 1)} Boxen/Tag. ` +
+      (Math.abs(r.einsp - r.ideal) > 0.005 && rho === 0 ? "Die Einsparung liegt unter dem Quadratwurzelgesetz, weil die Filialen unterschiedlich stark streuen." : "");
+    root.value = { dez: r.dez, zen: r.zen, einsparung: r.einsp };
+  }
+  draw();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Bei welcher Korrelation halbiert sich die Einsparung gegenüber $\rho = 0$?
+2. Nehmen Sie Frankfurt aus dem Pool. Steigt oder sinkt die relative Einsparung? Erklären Sie das Ergebnis mit dem Quadratwurzelgesetz.
+3. Wie verändert ein höherer Servicegrad den absoluten und den relativen Pooling-Effekt?
+4. Bis zu welcher Korrelation übersteigen die eingesparten Restmengenkosten die rund 7.000 € Kostenunterschied aus dem Standortmodell?
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: Pooling-Rechner mit Filialauswahl und Reglern für Korrelation und Servicegrad.
+:::
+
 ## Grenzen der Normalverteilungsannahme: eine simulierte Tagesnachfrage-Zeitreihe
 
 Die bisherigen Beispiele beruhten auf der Annahme (near-)normalverteilter Nachfrage oder auf kleinen, überschaubaren Datensätzen. Reale Verkaufsdaten sind selten so gutmütig: Feiertage, Sonderaktionen oder Wetterumschwünge erzeugen gelegentlich **Nachfragespitzen**, die eine einfache Normalverteilungsannahme verletzen. Als Abschluss dieses Kapitels wird dieser Effekt an einer **simulierten** Tagesnachfrage-Zeitreihe für die Filialen Frankfurt und Offenbach untersucht — bewusst synthetisch erzeugt (mit `set.seed()` reproduzierbar), aber mit gelegentlichen, gemeinsamen "Feiertags-Spitzen", die typische Eigenschaften realer Verkaufsdaten nachbilden:

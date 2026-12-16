@@ -393,6 +393,178 @@ Re(ev$values[1])   # groesster Eigenwert lambda_max (> n = 3 wegen Inkonsistenz)
 ```
 :::
 
+### Selbst ausprobieren: AHP-Gewichte und Sensitivität
+
+::: {.content-visible when-format="html"}
+Das Widget berechnet die Kriteriengewichte wie `ahp_priority_vector()` mit dem geometrischen Mittel und die Konsistenzrate wie `ahp_consistency()` mit $RI = 0{,}58$. Die Präferenzen der drei Standorte je Kriterium bleiben fest, Sie verändern nur die drei Paarvergleiche der Kriterien. Mit den Werten des Kapitels ergeben sich $CR \approx 14\,\%$ und Mainz-Hechtsheim als bester Standort. Das rechte Diagramm hält das Verhältnis von Transportnähe zu Mietkosten fest und variiert das Gewicht der Fachkräfte.
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:345px;flex:1 1 345px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    { const yt = ticks(y0, y1), yd = yt.length > 1 ? Math.max(0, Math.ceil(-Math.log10(yt[1] - yt[0]) - 1e-9)) : 0;
+    for (const t of yt) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, yd); } }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- einfache Kartenprojektion (lon·cos(50°), lat) ----------
+  function geoKarte(pts, W = 620, H = 400, pad = 40) {
+    const c = Math.cos(50.03 * Math.PI / 180), xs = pts.map(p => p[0] * c), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sc = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0)), ox = (W - sc * (x1 - x0)) / 2, oy = (H - sc * (y1 - y0)) / 2;
+    const P = (lon, lat) => [ox + (lon * c - x0) * sc, H - oy - (lat - y0) * sc];
+    const inv = (px, py) => [((px - ox) / sc + x0) / c, (H - oy - py) / sc + y0];
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    sv("rect", { x: 0, y: 0, width: W, height: H, fill: "#fafbfc", rx: 8 }, svg);
+    const klick = (ev) => { const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return inv(q.x, q.y); };
+    // Maßstab 10 km
+    const km10 = 10 / (111.32 * c) * c * sc; sv("line", { x1: 14, x2: 14 + km10, y1: H - 14, y2: H - 14, stroke: "#6c757d", "stroke-width": 2 }, svg);
+    sv("text", { x: 14, y: H - 20, "font-size": 10, fill: "#6c757d" }, svg).textContent = "10 km";
+    return { svg, P, klick };
+  }
+  const label = (g, x, y, t, o = {}) => { const e = sv("text", { x, y, "font-size": o.size || 11, fill: o.col || "#1f2a44", "text-anchor": o.anchor || "start", "font-weight": o.bold ? 700 : 400, "pointer-events": "none" }, g); e.textContent = t; return e; };
+
+  // ---------- AHP (wie ahp_priority_vector() und ahp_consistency()) ----------
+  const ahpGewichte = M => { const n = M.length, g = M.map(r => Math.pow(r.reduce((p, x) => p * x, 1), 1 / n)), s = g.reduce((a, b) => a + b, 0); return g.map(x => x / s); };
+  function ahpKonsistenz(M, w) {
+    const n = M.length, RI = [0, 0, 0, 0.58, 0.90, 1.12, 1.24, 1.32, 1.41, 1.45, 1.49];
+    const Aw = M.map(r => r.reduce((s, x, j) => s + x * w[j], 0)), lam = Aw.reduce((s, x, i) => s + x / w[i], 0) / n;
+    const CI = (lam - n) / (n - 1); return { lam, CI, CR: CI / RI[n] };
+  }
+  const STANDORTE_AHP = ["Wiesbaden-Erbenheim", "Mainz-Hechtsheim", "Raunheim"], KRIT = ["Transportnähe", "Mietkosten", "Fachkräfte"];
+  const MAT = { T: [[1, 2, 1 / 2], [1 / 2, 1, 1 / 3], [2, 3, 1]], M: [[1, 2, 4], [1 / 2, 1, 2], [1 / 4, 1 / 2, 1]], F: [[1, 1 / 7, 2], [7, 1, 5], [1 / 2, 1 / 5, 1]] };
+  const PRAEF = ["T", "M", "F"].map(k => ahpGewichte(MAT[k]));      // je Kriterium: Präferenzen der drei Standorte
+  const ahpScores = w => [0, 1, 2].map(s => PRAEF.reduce((acc, p, k) => acc + p[s] * w[k], 0));
+  const SAATY = [1 / 9, 1 / 8, 1 / 7, 1 / 6, 1 / 5, 1 / 4, 1 / 3, 1 / 2, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const saatyText = v => v >= 1 ? String(Math.round(v)) : "1/" + Math.round(1 / v);
+
+  // ---------- Oberfläche AHP ----------
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  const PAL = [COL.blue, COL.orange, COL.green];
+  const st = { show: v => saatyText(SAATY[v]) };
+  const sTM = slider("Transportnähe : Mietkosten", { min: 0, max: 16, step: 1, value: 10, ...st }, () => draw());
+  const sTF = slider("Transportnähe : Fachkräfte", { min: 0, max: 16, step: 1, value: 9, ...st }, () => draw());
+  const sFM = slider("Fachkräfte : Mietkosten", { min: 0, max: 16, step: 1, value: 12, ...st }, () => draw());
+  const nearest = v => SAATY.reduce((b, s, i) => Math.abs(Math.log(s / v)) < Math.abs(Math.log(SAATY[b] / v)) ? i : b, 0);
+  root.append(h("div", { class: "row" }, sTM.el, sTF.el), h("div", { class: "row" }, sFM.el,
+    h("button", { onclick: () => { sTF.set(nearest(SAATY[sTM.v] / SAATY[sFM.v])); draw(); } }, "Transportnähe : Fachkräfte konsistent setzen"),
+    h("button", { onclick: () => { sTM.set(10); sTF.set(9); sFM.set(12); draw(); } }, "Werte des Kapitels")),
+    h("div", { class: "hint" }, "Saaty-Skala: 1 = gleich wichtig, 3 = etwas, 5 = deutlich, 7 = viel wichtiger, 9 = extrem wichtiger; Werte unter 1 (z. B. 1/3) bedeuten, dass das zweitgenannte Kriterium wichtiger ist."));
+  const kp = h("div", { class: "kpis" }), mat = h("div", {}), grid = h("div", { class: "grid" }), note = h("div", { class: "hint" });
+  root.append(kp, mat, grid, note);
+
+  function draw() {
+    const aTM = SAATY[sTM.v], aTF = SAATY[sTF.v], aFM = SAATY[sFM.v];
+    const M = [[1, aTM, aTF], [1 / aTM, 1, 1 / aFM], [1 / aTF, aFM, 1]];
+    const w = ahpGewichte(M), k = ahpKonsistenz(M, w), sc = ahpScores(w);
+    const best = sc.indexOf(Math.max(...sc));
+    kp.replaceChildren(...KRIT.map((n, i) => kpi("Gewicht " + n, fmt(100 * w[i], 1) + " %")),
+      kpi("λ_max", fmt(k.lam, 3)), kpi("CI", fmt(k.CI, 3)),
+      h("div", { class: "kpi hl" }, h("div", { class: "k" }, "Konsistenzrate CR"), h("div", { class: "v", style: k.CR > 0.1 ? "color:#C00000" : "color:#0B6E4F" }, fmt(100 * k.CR, 1) + " %")),
+      kpi("Bester Standort", STANDORTE_AHP[best], true));
+    const kz = x => saatyText(x) === "1/1" ? "1" : (x >= 1 ? fmt(x, Number.isInteger(x) ? 0 : 2) : saatyText(x));
+    mat.replaceChildren(h("table", {}, h("tr", {}, h("th", {}, "Kriterienvergleich"), KRIT.map(n => h("th", {}, n)), h("th", {}, "Gewicht w")),
+      M.map((r, i) => h("tr", {}, h("td", {}, KRIT[i]), r.map(x => h("td", {}, kz(x))), h("td", {}, fmt(w[i], 3))))));
+    // gestapelte Balken der Gesamtscores
+    const W = 400, H = 240, svg = sv("svg", { viewBox: `0 0 ${W} ${H}` }), x0 = 128, bw = W - x0 - 50, mx = 0.6;
+    STANDORTE_AHP.forEach((n, s) => {
+      const y = 22 + s * 62; let acc = 0;
+      label(svg, x0 - 8, y + 22, n, { anchor: "end", bold: s === best });
+      PRAEF.forEach((p, kk) => { const v = p[s] * w[kk]; sv("rect", { x: x0 + acc / mx * bw, y, width: v / mx * bw, height: 34, fill: PAL[kk], opacity: 0.85 }, svg); acc += v; });
+      label(svg, x0 + acc / mx * bw + 5, y + 22, fmt(sc[s], 3), { bold: true });
+    });
+    KRIT.forEach((n, kk) => { sv("rect", { x: 8 + kk * 120, y: H - 26, width: 12, height: 12, fill: PAL[kk] }, svg); label(svg, 8 + kk * 120 + 16, H - 16, n, { size: 11 }); });
+    // Sensitivität: Gewicht Fachkräfte variieren, Verhältnis Transportnähe : Mietkosten fest
+    const rTM = w[0] / (w[0] + w[1]), ws = f => [rTM * (1 - f), (1 - rTM) * (1 - f), f];
+    const c2 = chart(460, 240, 0, 1, 0, 0.8, "Gewicht der Fachkräfte w_F (Verhältnis Transportnähe : Mietkosten fest)", "Gesamtscore");
+    const xs = []; for (let f = 0; f <= 1.0001; f += 0.01) xs.push(f);
+    [0, 1, 2].forEach(s => c2.line(xs.map(f => [f, ahpScores(ws(f))[s]]), ["#6f42c1", COL.teal, COL.navy][s], 2.2));
+    c2.vline(w[2], COL.orange, "aktuell");
+    [0, 1, 2].forEach(s => c2.text(1, ahpScores(ws(1))[s] + 0.01, ["WI-Erb", "MZ-Hech", "Raunheim"][s], ["#6f42c1", COL.teal, COL.navy][s], "end"));
+    // Wechselpunkt des besten Standorts
+    let wechsel = []; let prev = null; xs.forEach(f => { const s = ahpScores(ws(f)), b = s.indexOf(Math.max(...s)); if (prev !== null && b !== prev) wechsel.push(f); prev = b; });
+    grid.replaceChildren(h("div", {}, h("div", { class: "lab" }, "Gesamtscore = Präferenz × Kriteriengewicht"), svg),
+      h("div", {}, h("div", { class: "lab" }, "Sensitivität: Wer gewinnt bei welchem Fachkräfte-Gewicht?"), c2.svg));
+    note.innerHTML = (k.CR > 0.1 ? `<span class="warn">CR über 10 %: Die Vergleiche sind nicht ausreichend konsistent.</span> ` : `CR unter 10 %: Die Vergleiche gelten als ausreichend konsistent. `) +
+      `Konsistent wäre Transportnähe : Fachkräfte = (Transportnähe : Mietkosten) / (Fachkräfte : Mietkosten) = ${fmt(aTM / aFM, 2)}. ` +
+      (wechsel.length ? `Der beste Standort wechselt bei w_F ≈ ${wechsel.map(f => fmt(100 * f, 0) + " %").join(" und ")}.` : "");
+    root.value = { w, CR: k.CR, scores: sc };
+  }
+  draw();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Setzen Sie den Vergleich Transportnähe : Fachkräfte konsistent. Wie verändern sich Konsistenzrate, Gewichte und Rangfolge?
+2. Ab welchem Gewicht der Fachkräfte liegt Raunheim vorn? Welcher Paarvergleich der Kriterien führt dorthin?
+3. Finden Sie eine Einstellung mit $CR < 10\,\%$, bei der Wiesbaden-Erbenheim gewinnt. Ist das überhaupt möglich?
+4. Wie robust ist die Empfehlung für Mainz-Hechtsheim? Formulieren Sie eine Empfehlung an die Geschäftsführung, die die Sensitivität berücksichtigt.
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: AHP-Rechner mit Reglern für die Paarvergleiche der Kriterien und einer Sensitivitätsanalyse der Gewichte.
+:::
+
 ## Kontinuierliche Standortplanung: das Steiner-Weber-Modell
 
 Sowohl die Nutzwertanalyse als auch der AHP setzen voraus, dass bereits eine **überschaubare Menge diskreter Alternativen** vorliegt, zwischen denen zu wählen ist – bei SushiFresh die drei konkret verfügbaren Gewerbegrundstücke. Häufig stellt sich die Standortfrage jedoch anders: Gesucht ist nicht die beste unter mehreren vorgegebenen Adressen, sondern **derjenige Punkt in der Ebene**, der die Transportkosten zu einer Menge von Kundenstandorten minimiert – bei SushiFresh also derjenige Punkt im Rhein-Main-Gebiet, der die Gesamtdistanz zu den sechs Filialen minimiert, unabhängig davon, ob dort überhaupt ein Grundstück verfügbar ist. Diese Fragestellung behandelt die **kontinuierliche Standortplanung**, deren klassisches Modell auf Alfred Weber zurückgeht und in der Literatur meist als **Steiner-Weber-Modell** bezeichnet wird [@cooper1968locational; @thonemann2023operations].
@@ -699,6 +871,187 @@ Die Zielfunktion $Z(x,y) = \sum_i a_i\, d_i(x,y)$ ist als Summe gewichteter eukl
 Der Algorithmus geht auf @weiszfeld1937point zurück. Man kann zeigen, dass jeder Iterationsschritt den Zielfunktionswert **nicht erhöht**: Die Update-Regel minimiert in jedem Schritt eine quadratische Hilfsfunktion, die $Z$ im aktuellen Punkt berührt und überall oberhalb von $Z$ liegt (*Majorisierungsprinzip*). Das Minimum der Hilfsfunktion ist gerade das gewichtete Mittel mit den Gewichten $g_i = a_i/d_i$ — also die Update-Regel. Da der Zielfunktionswert monoton fällt und nach unten beschränkt ist, konvergiert das Verfahren. Eine Sonderbehandlung ist nur nötig, wenn eine Iteration exakt auf einen Kundenstandort fällt ($d_i = 0$, Division durch null); in der Praxis fängt man diesen Fall wie in `weiszfeld_manual()` durch eine kleine Untergrenze für $d_i$ ab.
 
 Interessant ist auch die ökonomische Interpretation der Optimalitätsbedingung $\sum_i a_i (x-u_i)/d_i = 0$ (und analog für $y$): Jeder Kunde "zieht" den Standort mit einer Kraft der Stärke $a_i$ in seine Richtung, **unabhängig von seiner Entfernung**. Im Optimum heben sich alle Zugkräfte auf. Das erklärt den Unterschied zum Center of Gravity: Dort wächst die Zugkraft eines Kunden mit seiner Entfernung (Ableitung von $d_i^2$ ist $2 d_i$), sodass weit entfernte Kunden das Ergebnis überproportional beeinflussen.
+:::
+
+### Selbst ausprobieren: Center of Gravity und Weiszfeld-Iterationen
+
+::: {.content-visible when-format="html"}
+Das Widget rechnet wie `weiszfeld_manual()` mit euklidischen Abständen in Längen- und Breitengraden, Toleranz $10^{-6}$. Mit den Nachfragen des Kapitels konvergiert der Algorithmus vom Center of Gravity aus nach 69 Iterationen. Verfolgen Sie die Iterationen schrittweise, setzen Sie per Klick einen eigenen Startpunkt und verändern Sie die Nachfrage der Filialen. Die Tabelle bewertet alle Punkte mit der Haversine-Formel in Box-km pro Tag.
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:345px;flex:1 1 345px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    { const yt = ticks(y0, y1), yd = yt.length > 1 ? Math.max(0, Math.ceil(-Math.log10(yt[1] - yt[0]) - 1e-9)) : 0;
+    for (const t of yt) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, yd); } }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- einfache Kartenprojektion (lon·cos(50°), lat) ----------
+  function geoKarte(pts, W = 620, H = 400, pad = 40) {
+    const c = Math.cos(50.03 * Math.PI / 180), xs = pts.map(p => p[0] * c), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sc = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0)), ox = (W - sc * (x1 - x0)) / 2, oy = (H - sc * (y1 - y0)) / 2;
+    const P = (lon, lat) => [ox + (lon * c - x0) * sc, H - oy - (lat - y0) * sc];
+    const inv = (px, py) => [((px - ox) / sc + x0) / c, (H - oy - py) / sc + y0];
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    sv("rect", { x: 0, y: 0, width: W, height: H, fill: "#fafbfc", rx: 8 }, svg);
+    const klick = (ev) => { const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return inv(q.x, q.y); };
+    // Maßstab 10 km
+    const km10 = 10 / (111.32 * c) * c * sc; sv("line", { x1: 14, x2: 14 + km10, y1: H - 14, y2: H - 14, stroke: "#6c757d", "stroke-width": 2 }, svg);
+    sv("text", { x: 14, y: H - 20, "font-size": 10, fill: "#6c757d" }, svg).textContent = "10 km";
+    return { svg, P, klick };
+  }
+  const label = (g, x, y, t, o = {}) => { const e = sv("text", { x, y, "font-size": o.size || 11, fill: o.col || "#1f2a44", "text-anchor": o.anchor || "start", "font-weight": o.bold ? 700 : 400, "pointer-events": "none" }, g); e.textContent = t; return e; };
+
+  // ---------- Center of Gravity, Weiszfeld, Haversine (wie im Kapitel) ----------
+  const FIL5 = [["Wiesbaden", 50.0782, 8.2398, 120], ["Mainz", 50.0000, 8.2711, 150], ["Frankfurt", 50.1109, 8.6821, 280],
+                ["Rüsselsheim", 49.9904, 8.4116, 90], ["Darmstadt", 49.8728, 8.6512, 110], ["Offenbach", 50.0956, 8.7761, 95]];
+  const KAND5 = [["Wiesbaden-Erbenheim", 50.0632, 8.2999], ["Mainz-Hechtsheim", 49.9698, 8.2831], ["Raunheim", 50.0000, 8.4650]];
+  function cog(a) { const s = a.reduce((x, y) => x + y, 0); return [FIL5.reduce((t, f, i) => t + a[i] * f[2], 0) / s, FIL5.reduce((t, f, i) => t + a[i] * f[1], 0) / s]; }
+  function weiszfeldSchritt(x, y, a) {
+    let sg = 0, sx = 0, sy = 0;
+    FIL5.forEach((f, i) => { let d = Math.hypot(x - f[2], y - f[1]); if (d < 1e-10) d = 1e-10; const g = a[i] / d; sg += g; sx += f[2] * g; sy += f[1] * g; });
+    return [sx / sg, sy / sg];
+  }
+  function weiszfeldLauf(x0, y0, a, tol = 1e-6, maxIt = 100) {
+    const pfad = [[x0, y0]]; let x = x0, y = y0;
+    for (let t = 1; t <= maxIt; t++) { const [xn, yn] = weiszfeldSchritt(x, y, a); const d = Math.hypot(xn - x, yn - y); x = xn; y = yn; pfad.push([x, y]); if (d < tol) return { pfad, it: t, konv: true }; }
+    return { pfad, it: maxIt, konv: false };
+  }
+  function haversine(lat1, lon1, lat2, lon2) { const R = 6371, r = Math.PI / 180, dp = (lat2 - lat1) * r, dl = (lon2 - lon1) * r;
+    const q = Math.sin(dp / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dl / 2) ** 2; return R * 2 * Math.atan2(Math.sqrt(q), Math.sqrt(1 - q)); }
+  const boxKm = (lon, lat, a) => FIL5.reduce((s, f, i) => s + a[i] * haversine(lat, lon, f[1], f[2]), 0);
+  const zPlanar = (x, y, a) => FIL5.reduce((s, f, i) => s + a[i] * Math.hypot(x - f[2], y - f[1]), 0);
+
+  // ---------- Oberfläche Center of Gravity und Weiszfeld ----------
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  const sl = FIL5.map(f => slider(`Nachfrage ${f[0]} (Boxen/Tag)`, { min: 0, max: 400, step: 5, value: f[3] }, () => { neu(); }));
+  let start = null, k = 0, lauf = null;
+  const btn = (t, f) => h("button", { onclick: f }, t);
+  root.append(h("div", { class: "row" }, sl[0].el, sl[1].el), h("div", { class: "row" }, sl[2].el, sl[3].el), h("div", { class: "row" }, sl[4].el, sl[5].el),
+    h("div", { class: "row" }, h("span", { class: "lab" }, "Weiszfeld:"),
+      btn("1 Iteration", () => { k = Math.min(k + 1, lauf.pfad.length - 1); draw(); }),
+      btn("10 Iterationen", () => { k = Math.min(k + 10, lauf.pfad.length - 1); draw(); }),
+      btn("bis Konvergenz", () => { k = lauf.pfad.length - 1; draw(); }),
+      btn("Start im Center of Gravity", () => { start = null; neu(); }),
+      btn("Start (8,75; 49,85) wie im R-Code", () => { start = [8.75, 49.85]; neu(); }),
+      btn("Nachfrage des Kapitels", () => { sl.forEach((s, i) => s.set(FIL5[i][3])); neu(); })),
+    h("div", { class: "hint" }, "Klicken Sie in die Karte, um einen eigenen Startpunkt zu setzen."));
+  const kp = h("div", { class: "kpis" }), grid = h("div", { class: "grid" }), note = h("div", { class: "hint" });
+  root.append(kp, grid, note);
+  const karte = geoKarte([...FIL5.map(f => [f[2], f[1]]), [8.2, 49.84], [8.8, 50.13]], 640, 420, 30);
+  karte.svg.style.cursor = "crosshair";
+  karte.svg.addEventListener("click", ev => { start = karte.klick(ev); neu(); });
+  const g = sv("g", {}, karte.svg);
+
+  function neu() { const a = sl.map(s => s.v); if (a.reduce((x, y) => x + y, 0) <= 0) { lauf = null; k = 0; draw(); return; }
+    const c = cog(a), s0 = start || c; lauf = weiszfeldLauf(s0[0], s0[1], a); k = 0; draw(); }
+  function draw() {
+    g.replaceChildren(); kp.replaceChildren(); grid.replaceChildren(); note.textContent = "";
+    const a = sl.map(s => s.v);
+    if (!lauf) { kp.append(h("div", { class: "warn" }, "Mindestens eine Filiale braucht eine positive Nachfrage.")); return; }
+    const P = karte.P, c = cog(a), cur = lauf.pfad[k], fin = lauf.pfad[lauf.pfad.length - 1];
+    FIL5.forEach((f, i) => { const [x1, y1] = P(f[2], f[1]), [x2, y2] = P(cur[0], cur[1]); sv("line", { x1, y1, x2, y2, stroke: COL.blue, "stroke-width": 0.6 + 3 * a[i] / 400, opacity: 0.25 }, g); });
+    FIL5.forEach((f, i) => { const [x, y] = P(f[2], f[1]); sv("circle", { cx: x, cy: y, r: 4 + 14 * Math.sqrt(a[i] / 400), fill: COL.teal, opacity: 0.85, stroke: "#fff" }, g);
+      const rr = 8 + 14 * Math.sqrt(a[i] / 400); label(g, i === 3 ? x - rr : x + rr, y + 4, `${f[0]} (${a[i]})`, { size: 11, anchor: i === 3 ? "end" : "start" }); });
+    KAND5.forEach(kd => { const [x, y] = P(kd[2], kd[1]); sv("rect", { x: x - 6, y: y - 6, width: 12, height: 12, fill: "#fff", stroke: COL.navy, "stroke-width": 2 }, g); label(g, x, y + 20, kd[0], { size: 10, anchor: "middle", col: COL.navy }); });
+    const pfad = lauf.pfad.slice(0, k + 1).map(p => P(p[0], p[1]));
+    sv("path", { d: "M" + pfad.map(p => p.map(v => v.toFixed(1)).join(",")).join("L"), fill: "none", stroke: COL.orange, "stroke-width": 1.5 }, g);
+    pfad.forEach((p, i) => sv("circle", { cx: p[0], cy: p[1], r: i === k ? 7 : 2.5, fill: COL.orange, stroke: i === k ? "#fff" : "none", "stroke-width": 2 }, g));
+    const [cx, cy] = P(c[0], c[1]); sv("path", { d: `M${cx - 7},${cy - 7}L${cx + 7},${cy + 7}M${cx - 7},${cy + 7}L${cx + 7},${cy - 7}`, stroke: COL.green, "stroke-width": 3 }, g);
+    label(g, cx + 9, cy - 6, "CoG", { col: COL.green, bold: true });
+    if (k === lauf.pfad.length - 1) { const [ox, oy] = P(fin[0], fin[1]); sv("circle", { cx: ox, cy: oy, r: 11, fill: "none", stroke: COL.red, "stroke-width": 2.5 }, g); label(g, ox + 13, oy + 16, "Weiszfeld-Optimum", { col: COL.red, bold: true }); }
+    const bkCur = boxKm(cur[0], cur[1], a), bkC = boxKm(c[0], c[1], a), bkO = boxKm(fin[0], fin[1], a);
+    kp.append(kpi("Iteration", `${k} von ${lauf.it}`), kpi("aktueller Punkt (lon; lat)", `${fmt(cur[0], 4)}; ${fmt(cur[1], 4)}`),
+      kpi("Box-km/Tag aktuell", fmt(bkCur, 0), true), kpi("Center of Gravity (lon; lat)", `${fmt(c[0], 4)}; ${fmt(c[1], 4)}`),
+      kpi("Box-km/Tag CoG", fmt(bkC, 0)), kpi("Box-km/Tag Weiszfeld-Optimum", fmt(bkO, 0)));
+    const tab = h("table", {}, h("tr", {}, h("th", {}, "Standort"), h("th", {}, "Box-km/Tag (Haversine)"), h("th", {}, "über Weiszfeld-Optimum")),
+      [["Weiszfeld-Optimum", fin[0], fin[1]], ["Center of Gravity", c[0], c[1]], ...KAND5.map(kd => [kd[0], kd[2], kd[1]])].map(r => {
+        const v = boxKm(r[1], r[2], a); return h("tr", {}, h("td", {}, r[0]), h("td", {}, fmt(v, 0)), h("td", {}, fmt(100 * (v / bkO - 1), 1) + " %")); }));
+    // Konvergenzverlauf der Zielfunktion
+    const z = lauf.pfad.map((p, i) => [i, boxKm(p[0], p[1], a)]), zmin = Math.min(...z.map(q => q[1])), zmax = Math.max(...z.map(q => q[1]));
+    const c2 = chart(460, 220, 0, Math.max(lauf.it, 1), zmin - 0.02 * (zmax - zmin + 1), zmax + 0.05 * (zmax - zmin + 1), "Iteration", "Box-km/Tag");
+    c2.line(z, COL.orange, 2); c2.dot(k, z[k][1], COL.orange, 6);
+    grid.append(h("div", { style: "grid-column:1/-1" }, karte.svg), h("div", {}, h("div", { class: "lab" }, "Gewichtete Entfernungen im Vergleich"), tab),
+      h("div", {}, h("div", { class: "lab" }, "Zielfunktion im Verlauf der Iterationen"), c2.svg));
+    note.textContent = (lauf.konv ? `Konvergenz (Schrittweite < 10⁻⁶) nach ${lauf.it} Iterationen.` : `Nach ${lauf.it} Iterationen noch keine Konvergenz.`) +
+      " Wie im Kapitel rechnet Weiszfeld mit euklidischen Abständen in Längen- und Breitengraden; die Box-km werden mit der Haversine-Formel bewertet.";
+    root.value = { cog: c, opt: fin, it: lauf.it };
+  }
+  neu();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Starten Sie im Punkt (8,75; 49,85) wie im R-Code. Wie viele Iterationen sind nötig, und wo bewegt sich der Algorithmus in den ersten Schritten am stärksten?
+2. Verdoppeln Sie die Nachfrage in Frankfurt. Wie weit verschieben sich Center of Gravity und Weiszfeld-Optimum? Welcher reagiert stärker?
+3. Erhöhen Sie die Nachfrage einer Filiale so lange, bis das Optimum genau auf ihr liegt. Vergleichen Sie mit der Majoritätsbedingung: Ein Nachfragepunkt ist optimal, wenn sein Gewicht mindestens die Summe der übrigen Gewichte erreicht. Warum genügt hier ein kleineres Gewicht?
+4. Um wie viel Prozent liegt der beste der drei Kandidatenstandorte über dem Weiszfeld-Optimum? Was folgt daraus für die Bedeutung des kontinuierlichen Modells?
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: Center of Gravity und Weiszfeld-Algorithmus Schritt für Schritt, mit Reglern für die Filialnachfrage.
 :::
 
 ### Manhattan-Distanzen: der gewichtete Median

@@ -255,6 +255,139 @@ Im Beispiel liegt das Kostenminimum bei **`r n_opt` Lagern**. Links davon domini
 
 Das Modell beantwortet nur die Frage nach der *Anzahl*. *Wo* die Lager stehen und welche Kunden sie beliefern, beantwortet das Warehouse Location Problem in Kapitel [-@sec-standort-2], in dem dieselben Kostenkomponenten – Fixkosten der Standorte und standortabhängige Transportkosten – in einem Optimierungsmodell zusammengeführt werden.
 
+### Selbst ausprobieren: Wie viele Lager?
+
+::: {.content-visible when-format="html"}
+Das Widget rechnet mit dem Kostenmodell $K(n)$ von oben; mit den Startwerten liegt das Optimum wie im Diagramm bei 4 Lagern. Zusätzlich zeigt es eine einfache Lieferzeitfunktion: Die mittlere Entfernung zum nächsten Lager sinkt mit $1/\sqrt{n}$. Mit der Lieferzusage sehen Sie, wie viele Lager für einen Servicegrad nötig sind und was dieser Service kostet.
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:345px;flex:1 1 345px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    { const yt = ticks(y0, y1), yd = yt.length > 1 ? Math.max(0, Math.ceil(-Math.log10(yt[1] - yt[0]) - 1e-9)) : 0;
+    for (const t of yt) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, yd); } }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- Anzahl Lager: K(n) = f n + b sqrt(n) + h n + a / sqrt(n) ----------
+  const dsKosten = (n, p) => ({ Lager: p.f * n, Bestand: p.b * Math.sqrt(n), Hauptlauf: p.h * n, Auslieferung: p.a / Math.sqrt(n) });
+  const dsGesamt = (n, p) => { const k = dsKosten(n, p); return k.Lager + k.Bestand + k.Hauptlauf + k.Auslieferung; };
+
+  // ---------- Oberfläche Anzahl Lager ----------
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  const upd = () => draw(), NMAX = 15;
+  const sf = slider("Lagerfixkosten f je Lager", { min: 20, max: 300, step: 5, value: 100, unit: "T€" }, upd);
+  const sb = slider("Bestandskosten b (× √n)", { min: 0, max: 600, step: 10, value: 250, unit: "T€" }, upd);
+  const sh = slider("Hauptlaufkosten h je Lager", { min: 0, max: 100, step: 5, value: 30, unit: "T€" }, upd);
+  const sa = slider("Auslieferkosten a (÷ √n)", { min: 500, max: 6000, step: 100, value: 3000, unit: "T€" }, upd);
+  const sn = slider("Anzahl Lager n", { min: 1, max: NMAX, step: 1, value: 4 }, upd);
+  const sd = slider("mittlere Entfernung bei 1 Lager", { min: 100, max: 500, step: 10, value: 300, unit: "km" }, upd);
+  const sz = slider("zugesagte Lieferzeit höchstens", { min: 3, max: 10, step: 0.25, value: 8, digits: 2, unit: "h" }, upd);
+  root.append(h("div", { class: "row" }, sf.el, sb.el), h("div", { class: "row" }, sh.el, sa.el), h("div", { class: "row" }, sn.el),
+    h("div", { class: "row" }, sd.el, sz.el));
+  const kp = h("div", { class: "kpis" }), grid = h("div", { class: "grid" }), note = h("div", { class: "hint" });
+  root.append(kp, grid, note);
+  const KOMP = [["Lager", COL.grey], ["Bestand", COL.teal], ["Hauptlauf", "#6f42c1"], ["Auslieferung", COL.blue]];
+  function draw() {
+    const p = { f: sf.v, b: sb.v, h: sh.v, a: sa.v }, ns = []; for (let n = 1; n <= NMAX; n++) ns.push(n);
+    const lz = n => 2 + sd.v / Math.sqrt(n) / 60;                      // 2 h Vorlauf + Fahrt mit 60 km/h
+    let nopt = 1; ns.forEach(n => { if (dsGesamt(n, p) < dsGesamt(nopt, p)) nopt = n; });
+    const nserv = ns.find(n => lz(n) <= sz.v + 1e-9), n = sn.v, kn = dsGesamt(n, p), ko = dsGesamt(nopt, p);
+    const nZiel = nserv === undefined ? null : Math.max(nserv, nopt);
+    kp.replaceChildren(kpi("kostenminimal", nopt + " Lager"), kpi("Kosten im Optimum", fmt(ko, 0) + " T€"), kpi(`Kosten bei n = ${n}`, fmt(kn, 0) + " T€", true),
+      kpi("Mehrkosten gegenüber Optimum", fmt(kn - ko, 0) + " T€ (" + fmt(100 * (kn / ko - 1), 1) + " %)", true), kpi(`Lieferzeit bei n = ${n}`, fmt(lz(n), 1) + " h"),
+      kpi("Lager für die Lieferzusage", nZiel === null ? `> ${NMAX}` : nZiel + (nZiel > nopt ? ` (+${fmt(dsGesamt(nZiel, p) - ko, 0)} T€)` : " (= Optimum)")));
+    const ymax = Math.max(...ns.map(m => dsGesamt(m, p))) * 1.05;
+    const c1 = chart(460, 280, 1, NMAX, 0, ymax, "Anzahl Lager n", "Kosten (T€/Jahr)");
+    KOMP.forEach(([k, col]) => c1.line(ns.map(m => [m, dsKosten(m, p)[k]]), col, 1.8));
+    c1.line(ns.map(m => [m, dsGesamt(m, p)]), COL.navy, 3); c1.dot(nopt, ko, COL.navy, 6);
+    c1.vline(n, COL.orange, "n = " + n); c1.dot(n, kn, COL.orange, 6);
+    KOMP.forEach(([k, col], i) => c1.text(NMAX, dsKosten(NMAX, p)[k] + ymax * 0.03, k, col, "end"));
+    c1.text(NMAX, dsGesamt(NMAX, p) + ymax * 0.03, "Gesamt", COL.navy, "end");
+    const c2 = chart(460, 280, 1, NMAX, 0, Math.max(lz(1), sz.v) * 1.1, "Anzahl Lager n", "Lieferzeit (h)");
+    c2.area(ns.map(m => [m, lz(m)]), COL.blue, 0.12); c2.line(ns.map(m => [m, lz(m)]), COL.blue, 2.5);
+    c2.line([[1, sz.v], [NMAX, sz.v]], COL.red, 2, "6 4"); c2.text(NMAX, sz.v + 0.15, "Lieferzusage", COL.red, "end");
+    c2.vline(n, COL.orange, ""); c2.dot(n, lz(n), COL.orange, 6);
+    grid.replaceChildren(h("div", {}, h("div", { class: "lab" }, "Kostenkomponenten K(n)"), c1.svg), h("div", {}, h("div", { class: "lab" }, "Lieferzeit"), c2.svg));
+    note.textContent = "Lieferzeit (illustrativ): 2 h Auftragsabwicklung plus Fahrt mit 60 km/h; die mittlere Entfernung zum nächsten Lager sinkt mit 1/√n. " +
+      `Zwischen ${ns.filter(m => dsGesamt(m, p) <= ko * 1.05).join(", ")} Lagern liegen die Kosten höchstens 5 % über dem Optimum.`;
+    root.value = { nopt, kosten: kn };
+  }
+  draw();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Wie viel teurer sind 3 oder 6 Lager als das Optimum? Was bedeutet die flache Kostenkurve für die Praxis?
+2. Verdoppeln Sie die Lagerfixkosten. Wie verändert sich die optimale Anzahl? Gilt hier ebenfalls ein Wurzelgesetz?
+3. Versprechen Sie eine Lieferzeit von höchstens 4 Stunden. Wie viele Lager sind nötig, und was kostet diese Zusage pro Jahr?
+4. Welche Kostenkomponente müsste stark steigen, damit ein Zentrallager optimal wird? Nennen Sie ein Beispiel aus der Praxis.
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: Regler für die Anzahl der Lager mit Kostenkurven und Lieferzeit.
+:::
+
 ## Gestaltungsoptionen für Distributionsnetzwerke
 
 @chopra2025supply systematisieren die Gestaltung von Distributionsnetzwerken im Handel entlang zweier Fragen: **Wo** wird der Bestand gehalten (beim Hersteller, beim Händler, in der Filiale)? **Wie** gelangt die Ware zum Endkunden (Paketversand, eigene Zustellung, Abholung)? Daraus ergeben sich sechs typische Optionen:

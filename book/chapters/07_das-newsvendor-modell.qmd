@@ -532,6 +532,184 @@ ggplot(sensitivitaet_preis, aes(x = preis, y = q_stern)) +
 Die Grafik zeigt einen intuitiven Zusammenhang: Steigt der Verkaufspreis $p$, steigen die Unterdeckungskosten $c^u = p - c$ und damit auch die kritische Verhältniszahl $CR$ — der Lieferant sollte also tendenziell **mehr** bestellen, weil eine Fehlmenge nun teurer geworden ist. Solche Sensitivitätsanalysen sind in der Praxis oft mindestens so wertvoll wie der einzelne Optimalwert selbst, weil sie zeigen, wie robust eine Entscheidung gegenüber Schätzfehlern oder Marktschwankungen ist.
 :::
 
+### Selbst ausprobieren: Newsvendor-Rechner
+
+::: {.content-visible when-format="html"}
+Das Widget rechnet mit der Normalverteilung wie oben: kritische Quote $CR = c^u / (c^u + c^o)$, optimale Bestellmenge $q^* = \mu + \sigma \cdot \Phi^{-1}(CR)$ und erwarteter Gewinn über die Normalverlustfunktion. Mit den Startwerten ergibt sich wie im Kapitel $q^* \approx 297{,}5$ Boxen. Verändern Sie die Parameter und beobachten Sie, wie sich $q^*$ und die Gewinnkurve verschieben. Mit „Ihre Bestellmenge q“ sehen Sie, wie viel Gewinn eine Abweichung vom Optimum kostet.
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:330px;flex:1 1 330px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    for (const t of ticks(y0, y1)) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, 0); }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- Normalverteilung ----------
+  const dnorm = z => Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
+  function pnorm(z) {             // Komplementärfehlerfunktion nach W. J. Cody (rationale Näherung)
+    const x = Math.abs(z) / Math.SQRT2; let r;
+    if (x < 0.5) {
+      const t = x * x;
+      const num = (((0.1857777061846032 * t + 3.161123743870566) * t + 113.8641541510502) * t + 377.4852376853020) * t + 3209.377589138469;
+      const den = (((t + 23.60129095234412) * t + 244.0246379344442) * t + 1282.616526077372) * t + 2844.236833439171;
+      r = 1 - x * num / den;
+    } else if (x < 4) {
+      const num = (((((((-1.36864857382717e-7 * x + 0.564195517478974) * x + 7.21175825088309) * x + 43.1622272220567) * x + 152.989285046940) * x + 339.320816734344) * x + 451.918953711873) * x + 300.459261020162);
+      const den = (((((((x + 12.7827273196294) * x + 77.0001529352295) * x + 277.585444743988) * x + 638.980264465631) * x + 931.354094850610) * x + 790.950925327898) * x + 300.459260956983);
+      r = Math.exp(-x * x) * num / den;
+    } else {
+      const t = 1 / (x * x);
+      const num = (((0.0223192459734185 * t + 0.278661308609648) * t + 0.226956593539687) * t + 0.0494730910623251) * t + 0.00299610707703542;
+      const den = (((t + 1.98733201817135) * t + 1.05167510706793) * t + 0.191308926107830) * t + 0.0106209230528468;
+      r = Math.exp(-x * x) / x * (0.564189583547756 - t * num / den);
+    }
+    return z >= 0 ? 1 - r / 2 : r / 2;
+  }
+  function qnorm(p) {             // Acklam + ein Newton-Schritt
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.3577518672690, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    let q, r, x;
+    if (p < 0.02425) { q = Math.sqrt(-2 * Math.log(p)); x = (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    else if (p > 1 - 0.02425) { q = Math.sqrt(-2 * Math.log(1 - p)); x = -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    else { q = p - 0.5; r = q * q; x = (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); }
+    return x - (pnorm(x) - p) / dnorm(x);
+  }
+  // ---------- Newsvendor (wie im Kapitel) ----------
+  const Lnorm = z => dnorm(z) - z * (1 - pnorm(z));          // Einheits-Normalverlustfunktion
+  function nvErgebnis(p, c, v, mu, sigma, q) {
+    const cu = p - c, co = c - v, cr = cu / (cu + co), z = qnorm(cr), qs = mu + sigma * z;
+    const eg = qq => { const zz = (qq - mu) / sigma; return mu * cu - cu * sigma * Lnorm(zz) - co * sigma * Lnorm(-zz); };
+    const zq = (q - mu) / sigma;
+    return { cu, co, cr, z, qs, egs: eg(qs), eg, egq: eg(q), fehl: sigma * Lnorm(zq), ueber: sigma * Lnorm(-zq), alpha: pnorm(zq) };
+  }
+
+  // ---------- Oberfläche ----------
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  const upd = () => draw();
+  const sp = slider("Verkaufspreis p", { min: 4, max: 20, step: 0.5, value: 10, unit: "€", digits: 1 }, upd);
+  const sc = slider("Herstellkosten c", { min: 1, max: 15, step: 0.5, value: 5, unit: "€", digits: 1 }, upd);
+  const sv_ = slider("Restwert v", { min: 0, max: 12, step: 0.5, value: 2, unit: "€", digits: 1 }, upd);
+  const smu = slider("Erwartete Nachfrage μ", { min: 50, max: 500, step: 10, value: 280, unit: "Boxen" }, () => { syncQ(); draw(); });
+  const ssd = slider("Standardabweichung σ", { min: 5, max: 150, step: 5, value: 55, unit: "Boxen" }, () => { syncQ(); draw(); });
+  const sq = slider("Ihre Bestellmenge q", { min: 0, max: 520, step: 1, value: 250, unit: "Boxen" }, upd);
+  function syncQ() { sq.setMax(Math.round(smu.v + 4 * ssd.v)); }
+  const presets = [
+    ["Sushi-Box (Reader)", [10, 5, 2, 280, 55]], ["Hohe Marge (p = 16 €)", [16, 5, 2, 280, 55]],
+    ["Niedrige Marge (p = 6 €)", [6, 5, 2, 280, 55]], ["Restwert 4 €", [10, 5, 4, 280, 55]], ["Unsichere Nachfrage (σ = 110)", [10, 5, 2, 280, 110]]];
+  const prow = h("div", { class: "row" }, h("span", { class: "lab" }, "Szenario"),
+    presets.map(([n, v]) => h("button", { onclick: () => { [sp, sc, sv_, smu, ssd].forEach((s, i) => s.set(v[i])); syncQ(); sq.set(Math.round(nvErgebnis(v[0], v[1], v[2], v[3], v[4], 0).qs || v[3])); draw(); } }, n)));
+  const bOpt = h("button", { onclick: () => { const r = nvErgebnis(sp.v, sc.v, sv_.v, smu.v, ssd.v, 0); if (Number.isFinite(r.qs)) { sq.set(Math.round(r.qs)); draw(); } } }, "q auf q* setzen");
+  root.append(prow, h("div", { class: "row" }, sp.el, sc.el, sv_.el), h("div", { class: "row" }, smu.el, ssd.el), h("div", { class: "row" }, sq.el, bOpt));
+  const kp = h("div", { class: "kpis" }), grid = h("div", { class: "grid" }), note = h("div", { class: "hint" });
+  root.append(kp, grid, note);
+
+  function draw() {
+    const p = sp.v, c = sc.v, v = sv_.v, mu = smu.v, s = ssd.v, q = sq.v;
+    kp.replaceChildren(); grid.replaceChildren();
+    if (!(p > c && c > v)) { kp.append(h("div", { class: "warn" }, "Das Modell setzt p > c > v voraus. Bitte Preise anpassen.")); return; }
+    const r = nvErgebnis(p, c, v, mu, s, q);
+    kp.append(kpi("cᵘ = p − c", fmt(r.cu, 2) + " €"), kpi("cᵒ = c − v", fmt(r.co, 2) + " €"), kpi("Kritische Quote CR", fmt(r.cr, 3)),
+      kpi("Optimale Menge q*", fmt(r.qs, 1), true), kpi("E[Gewinn] bei q*", fmt(r.egs, 0) + " €", true),
+      kpi("E[Gewinn] bei Ihrem q", fmt(r.egq, 0) + " €"), kpi("Verlust ggü. q*", fmt(r.egs - r.egq, 0) + " €"));
+    // Dichte mit schraffierter Fläche bis q*
+    const xa = Math.max(0, mu - 4 * s), xb = mu + 4 * s, N = 200;
+    const dens = Array.from({ length: N + 1 }, (_, i) => { const x = xa + (xb - xa) * i / N; return [x, dnorm((x - mu) / s) / s]; });
+    const ymax = 1.15 * dnorm(0) / s;
+    const c1 = chart(460, 280, xa, xb, 0, ymax * 1000, "Nachfrage D (Boxen)", "Dichte (×1000)");
+    c1.area(dens.filter(d => d[0] <= r.qs).map(d => [d[0], d[1] * 1000]), COL.orange, 0.25);
+    c1.line(dens.map(d => [d[0], d[1] * 1000]), COL.navy, 2);
+    c1.vline(mu, COL.grey, "μ", "3 3"); c1.vline(r.qs, COL.orange, "q*"); c1.vline(q, COL.blue, "q", "1 0", "below");
+    c1.text(xa + (xb - xa) * 0.03, ymax * 1000 * 0.9, `Fläche bis q* = CR = ${fmt(r.cr, 3)}`, COL.orange);
+    // Erwarteter Gewinn über q
+    const qs = Array.from({ length: N + 1 }, (_, i) => xa + (xb - xa) * i / N), g = qs.map(x => [x, r.eg(x)]);
+    const gmin = Math.min(...g.map(d => d[1])), gmax = r.egs;
+    const c2 = chart(460, 280, xa, xb, Math.min(0, gmin), gmax * 1.12, "Bestellmenge q (Boxen)", "E[Gewinn] (€)");
+    c2.line(g, COL.green, 2.5); c2.vline(r.qs, COL.orange, "q*"); c2.vline(q, COL.blue, "q", "1 0", "below");
+    c2.dot(r.qs, r.egs, COL.orange); c2.dot(q, r.egq, COL.blue);
+    grid.append(h("div", {}, h("div", { class: "lab" }, "Nachfrageverteilung und kritische Quote"), c1.svg),
+                h("div", {}, h("div", { class: "lab" }, "Erwarteter Gewinn in Abhängigkeit von q"), c2.svg));
+    note.textContent = `Bei Ihrem q: erwartete Fehlmenge ${fmt(r.fehl, 1)} Boxen, erwarteter Überbestand ${fmt(r.ueber, 1)} Boxen, α-Servicegrad ${fmt(100 * r.alpha, 1)} %. ` +
+      (r.qs > mu ? "q* liegt über μ, weil eine Fehlmenge teurer ist als ein Überbestand (CR > 0,5)." : r.qs < mu ? "q* liegt unter μ, weil ein Überbestand teurer ist als eine Fehlmenge (CR < 0,5)." : "CR = 0,5: q* = μ.");
+    root.value = { q_stern: r.qs, cr: r.cr, eg_stern: r.egs };
+  }
+  syncQ(); draw();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Ab welchem Verkaufspreis liegt $q^*$ über der erwarteten Nachfrage $\mu$? Begründen Sie mit der kritischen Quote.
+2. Verdoppeln Sie $\sigma$. Wie verändern sich $q^*$ und der erwartete Gewinn? Warum sinkt der Gewinn, obwohl $\mu$ gleich bleibt?
+3. Wie flach ist die Gewinnkurve um $q^*$? Wie viel Gewinn kostet es, 20 Boxen zu wenig oder zu viel zu bestellen?
+4. Was passiert mit $q^*$, wenn der Restwert $v$ steigt? Welche praktische Maßnahme entspricht einem höheren Restwert?
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: Newsvendor-Rechner mit Reglern für Preise, Restwert und Nachfrageverteilung.
+:::
+
 ## Anwendungsbereiche und Grenzen des Modells
 
 Das Newsvendor-Modell entfaltet seinen größten Nutzen dort, wo eine **Bedarfsglättung durch Lagerhaltung nicht möglich** ist und die Kostenparameter $c^u$ und $c^o$ hinreichend gut geschätzt werden können [@thonemann2023operations]. Typische Anwendungsbereiche sind:

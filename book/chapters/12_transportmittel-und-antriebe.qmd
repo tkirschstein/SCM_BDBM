@@ -343,6 +343,142 @@ tibble(L = seq(20000, 120000, 1000)) |>
 
 Ab rund `r round(L_star / 1000)` Tausend km pro Jahr ist der E-Lkw günstiger. Ein zweiter Einsatz am Nachmittag, etwa für Beschaffungsfahrten, würde die Rechnung zu seinen Gunsten verschieben. Den Pendelverkehr mit fast 90.000 km pro Jahr könnte er zwar wirtschaftlich fahren, scheitert dort aber an der Reichweite.
 
+### Selbst ausprobieren: Diesel oder E-Lkw?
+
+::: {.content-visible when-format="html"}
+Das Widget rechnet mit der Funktion `fahrzeugkosten()` und den Parametern von Beispiel 2. Mit den Startwerten ergeben sich wie oben rund 1,13 €/km für den Diesel- und 1,18 €/km für den E-Kühl-Lkw sowie eine Break-even-Fahrleistung von rund 55.000 km pro Jahr. Die Break-even-Fahrleistung ergibt sich hier direkt als Verhältnis von Fixkostendifferenz zu Differenz der variablen Kosten.
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:345px;flex:1 1 345px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    { const yt = ticks(y0, y1), yd = yt.length > 1 ? Math.max(0, Math.ceil(-Math.log10(yt[1] - yt[0]) - 1e-9)) : 0;
+    for (const t of yt) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, yd); } }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- Fahrzeugkosten und CO2 (wie fahrzeugkosten() und Fallstudie ISO 14083) ----------
+  function fahrzeugkosten(p, kmJahr) {
+    const afa = (p.A - p.RW) / p.N, zins = (p.A + p.RW) / 2 * p.i, fix = afa + zins + p.versicherung + p.steuer + p.sonst_fix;
+    const var_km = p.energie_km + p.wartung_km + p.reifen_km + p.maut_km;
+    return { afa, zins, fix, var_km, gesamt_km: fix / kmJahr + var_km };
+  }
+  const diesel = pr => ({ A: 95000, RW: 15000, N: 6, i: 0.05, versicherung: 4500, steuer: 500, sonst_fix: 6000,
+                          energie_km: 0.17 * pr.diesel, wartung_km: 0.09, reifen_km: 0.03, maut_km: 0.151 * 0.5 });
+  const bev = pr => ({ ...diesel(pr), A: pr.A_bev, RW: 30000, versicherung: 5000, steuer: 0, sonst_fix: 6000 + 3500,
+                       energie_km: 0.66 * pr.strom, wartung_km: 0.06, maut_km: pr.maut_bev ? 0.151 * 0.5 : 0 });
+
+  // ---------- Oberfläche Diesel oder E-Lkw ----------
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  const upd = () => draw();
+  const sD = slider("Dieselpreis (netto)", { min: 1.2, max: 2.8, step: 0.05, value: 2, digits: 2, unit: "€/l" }, upd);
+  const sS = slider("Strompreis Depot (netto)", { min: 0.1, max: 0.5, step: 0.01, value: 0.24, digits: 2, unit: "€/kWh" }, upd);
+  const sA = slider("Anschaffung E-Kühl-Lkw", { min: 110000, max: 220000, step: 5000, value: 170000, unit: "€" }, upd);
+  const sL = slider("Jahresfahrleistung", { min: 20000, max: 120000, step: 100, value: 45900, unit: "km" }, upd);
+  const cb = h("input", { type: "checkbox" }); cb.addEventListener("change", upd);
+  root.append(h("div", { class: "row" }, sD.el, sS.el), h("div", { class: "row" }, sA.el, sL.el),
+    h("div", { class: "row" }, h("label", {}, cb, " E-Lkw zahlt Maut (Ende der Mautbefreiung)")));
+  const kp = h("div", { class: "kpis" }), grid = h("div", { class: "grid" }), note = h("div", { class: "hint" });
+  root.append(kp, grid, note);
+  function draw() {
+    const pr = { diesel: sD.v, strom: sS.v, A_bev: sA.v, maut_bev: cb.checked }, pd = diesel(pr), pb = bev(pr), L = sL.v;
+    const d = fahrzeugkosten(pd, L), b = fahrzeugkosten(pb, L);
+    const Lstar = b.var_km < d.var_km ? (b.fix - d.fix) / (d.var_km - b.var_km) : Infinity;
+    kp.replaceChildren(kpi("Diesel", fmt(d.gesamt_km, 3) + " €/km"), kpi("Batterieelektrisch", fmt(b.gesamt_km, 3) + " €/km"),
+      kpi("Fixkosten Diesel / BEV", fmt(d.fix / 1000, 1) + " / " + fmt(b.fix / 1000, 1) + " T€/Jahr"),
+      kpi("variabel Diesel / BEV", fmt(d.var_km, 3) + " / " + fmt(b.var_km, 3) + " €/km"),
+      kpi("BEV im Vergleich", (b.gesamt_km > d.gesamt_km ? "+" : "−") + fmt(Math.abs(b.gesamt_km - d.gesamt_km) * L, 0) + " €/Jahr", true),
+      kpi("Break-even-Fahrleistung", Lstar === Infinity ? "keine" : fmt(Lstar, 0) + " km", true));
+    const Ls = []; for (let x = 20000; x <= 120000; x += 1000) Ls.push(x);
+    const ys = Ls.flatMap(x => [fahrzeugkosten(pd, x).gesamt_km, fahrzeugkosten(pb, x).gesamt_km]);
+    const c = chart(560, 300, 20, 120, Math.min(...ys) * 0.95, Math.min(Math.max(...ys), 3) * 1.03, "Jahresfahrleistung (Tsd. km)", "Fahrzeugkosten (€/km, ohne Fahrer)");
+    c.line(Ls.map(x => [x / 1000, fahrzeugkosten(pd, x).gesamt_km]), COL.grey, 2.5); c.line(Ls.map(x => [x / 1000, fahrzeugkosten(pb, x).gesamt_km]), COL.green, 2.5);
+    if (Lstar < 120000 && Lstar > 20000) c.vline(Lstar / 1000, COL.navy, "Break-even");
+    c.vline(L / 1000, COL.orange, "", "2 3"); c.dot(L / 1000, d.gesamt_km, COL.grey, 6); c.dot(L / 1000, b.gesamt_km, COL.green, 6);
+    c.text(119, fahrzeugkosten(pd, 120000).gesamt_km + 0.03, "Diesel", COL.grey, "end"); c.text(119, fahrzeugkosten(pb, 120000).gesamt_km - 0.04, "Batterieelektrisch", COL.green, "end");
+    const zeilen = [["Abschreibung", d.afa, b.afa], ["Kalk. Zinsen", d.zins, b.zins], ["Versicherung, Steuer, Sonstiges", d.fix - d.afa - d.zins, b.fix - b.afa - b.zins],
+      ["Energie (je km × L)", pd.energie_km * L, pb.energie_km * L], ["Wartung, Reifen (je km × L)", (pd.wartung_km + pd.reifen_km) * L, (pb.wartung_km + pb.reifen_km) * L], ["Maut (je km × L)", pd.maut_km * L, pb.maut_km * L]];
+    const tab = h("table", {}, h("tr", {}, h("th", {}, "€ pro Jahr"), h("th", {}, "Diesel"), h("th", {}, "BEV")), zeilen.map(z => h("tr", {}, h("td", {}, z[0]), h("td", {}, fmt(z[1], 0)), h("td", {}, fmt(z[2], 0)))),
+      h("tr", {}, h("th", {}, "Summe"), h("th", {}, fmt(d.gesamt_km * L, 0)), h("th", {}, fmt(b.gesamt_km * L, 0))));
+    grid.replaceChildren(h("div", {}, h("div", { class: "lab" }, "Kosten je km in Abhängigkeit von der Fahrleistung"), c.svg), h("div", {}, h("div", { class: "lab" }, `Jahreskosten bei ${fmt(L, 0)} km`), tab));
+    note.textContent = "Annahmen wie in Beispiel 2: 17 l Diesel bzw. 66 kWh je 100 km, Maut 15,1 ct/km auf 50 % der Strecke, Restwert 15.000 € bzw. 30.000 €, Depot-Ladepunkt 3.500 €/Jahr.";
+    root.value = { diesel: d.gesamt_km, bev: b.gesamt_km, breakeven: Lstar };
+  }
+  draw();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Bei welchem Dieselpreis ist der E-Lkw schon bei 45.900 km pro Jahr günstiger?
+2. Wie stark muss der Anschaffungspreis des E-Lkw sinken, damit er bei der Rundtour wirtschaftlich ist?
+3. Schalten Sie die Maut für den E-Lkw ein. Wie verschiebt sich die Break-even-Fahrleistung?
+4. Welche Kostenposition trägt am meisten zum Unterschied bei? Was folgt daraus für Förderprogramme?
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: Kostenvergleich Diesel- und E-Kühl-Lkw mit Reglern für Energiepreise, Anschaffungspreis und Fahrleistung.
+:::
+
 ### Beispiel 3: Fernverkehr mit dem Sattelzug
 
 Im schweren Fernverkehr wiegt die Maut stärker. Wir vergleichen eine Diesel- und eine batterieelektrische Sattelzugmaschine bei 120.000 km pro Jahr und fünf Jahren Nutzung, einschließlich der Fahrerkosten.
@@ -498,6 +634,174 @@ c(tkm = round(tkm, 2), Hub_g_je_Box = round(40 * 0.38 / sum(mu) * 1000, 1))
 ```
 
 Die Rundtour **halbiert** die Emissionen gegenüber dem Pendelverkehr, der E-Lkw halbiert sie beim heutigen Strommix noch einmal. Nach der SFD-Verteilung trägt eine Box nach Darmstadt (39 km) ein Vielfaches der Emissionen einer Box nach Rüsselsheim (6 km), unabhängig davon, an welcher Stelle der Tour die Filialen liegen. Auffällig ist die sehr hohe Intensität je tkm: Der Lkw transportiert **leichte, voluminöse** Ware, sodass sich die Emissionen auf wenige Tonnenkilometer verteilen. Die ISO 14083 erlaubt in solchen Fällen auch andere Verteilungsgrößen wie Stück oder Paletten, sofern sie einheitlich verwendet werden.
+
+### Selbst ausprobieren: Kosten und Emissionen der Verkehrsträger
+
+::: {.content-visible when-format="html"}
+Das Widget vergleicht für eine Ladeeinheit (Sattelauflieger) drei Optionen: Lkw-Direktverkehr mit Diesel oder batterieelektrisch und kombinierten Verkehr mit der Bahn. Die Kosten folgen Beispiel 3 und dem Abschnitt zum kombinierten Verkehr; mit den Startwerten liegt die Break-even-Entfernung wie dort bei rund 247 km. Die Emissionen berechnet es nach ISO 14083 Well-to-Wheel: für den Lkw aus dem Energieverbrauch (Primärdaten), für den Hauptlauf der Bahn mit einem Default-Wert je tkm.
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:345px;flex:1 1 345px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    { const yt = ticks(y0, y1), yd = yt.length > 1 ? Math.max(0, Math.ceil(-Math.log10(yt[1] - yt[0]) - 1e-9)) : 0;
+    for (const t of yt) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, yd); } }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- einfache Kartenprojektion (lon·cos(50°), lat) ----------
+  function geoKarte(pts, W = 620, H = 400, pad = 40) {
+    const c = Math.cos(50.03 * Math.PI / 180), xs = pts.map(p => p[0] * c), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sc = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0)), ox = (W - sc * (x1 - x0)) / 2, oy = (H - sc * (y1 - y0)) / 2;
+    const P = (lon, lat) => [ox + (lon * c - x0) * sc, H - oy - (lat - y0) * sc];
+    const inv = (px, py) => [((px - ox) / sc + x0) / c, (H - oy - py) / sc + y0];
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    sv("rect", { x: 0, y: 0, width: W, height: H, fill: "#fafbfc", rx: 8 }, svg);
+    const klick = (ev) => { const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return inv(q.x, q.y); };
+    // Maßstab 10 km
+    const km10 = 10 / (111.32 * c) * c * sc; sv("line", { x1: 14, x2: 14 + km10, y1: H - 14, y2: H - 14, stroke: "#6c757d", "stroke-width": 2 }, svg);
+    sv("text", { x: 14, y: H - 20, "font-size": 10, fill: "#6c757d" }, svg).textContent = "10 km";
+    return { svg, P, klick };
+  }
+  const label = (g, x, y, t, o = {}) => { const e = sv("text", { x, y, "font-size": o.size || 11, fill: o.col || "#1f2a44", "text-anchor": o.anchor || "start", "font-weight": o.bold ? 700 : 400, "pointer-events": "none" }, g); e.textContent = t; return e; };
+
+  // ---------- Fahrzeugkosten und CO2 (wie fahrzeugkosten() und Fallstudie ISO 14083) ----------
+  function fahrzeugkosten(p, kmJahr) {
+    const afa = (p.A - p.RW) / p.N, zins = (p.A + p.RW) / 2 * p.i, fix = afa + zins + p.versicherung + p.steuer + p.sonst_fix;
+    const var_km = p.energie_km + p.wartung_km + p.reifen_km + p.maut_km;
+    return { afa, zins, fix, var_km, gesamt_km: fix / kmJahr + var_km };
+  }
+  const diesel = pr => ({ A: 95000, RW: 15000, N: 6, i: 0.05, versicherung: 4500, steuer: 500, sonst_fix: 6000,
+                          energie_km: 0.17 * pr.diesel, wartung_km: 0.09, reifen_km: 0.03, maut_km: 0.151 * 0.5 });
+  const bev = pr => ({ ...diesel(pr), A: pr.A_bev, RW: 30000, versicherung: 5000, steuer: 0, sonst_fix: 6000 + 3500,
+                       energie_km: 0.66 * pr.strom, wartung_km: 0.06, maut_km: pr.maut_bev ? 0.151 * 0.5 : 0 });
+
+  // ---------- Oberfläche Verkehrsträgerwahl: Kosten und CO2e ----------
+  const fv_diesel = pr => ({ A: 125000, RW: 35000, N: 5, i: 0.05, versicherung: 7000, steuer: 550, sonst_fix: 0,
+                             energie_km: 0.28 * pr.diesel + 0.02, wartung_km: 0.12, reifen_km: 0.04, maut_km: 0.348 * 0.9 });
+  const fv_bev = pr => ({ ...fv_diesel(pr), A: 300000, RW: 70000, versicherung: 9000, steuer: 0, sonst_fix: 10000,
+                          energie_km: 1.20 * (0.8 * 0.24 + 0.2 * 0.48), wartung_km: 0.08, maut_km: pr.maut_bev ? 0.348 * 0.9 : 0 });
+  const FAHRER_KM = 55000 / 120000, KV = { u: 45, k_V: 2.20, d_V: 25, k_B: 0.95 }, EF = { dieselWTW: 3.2, schiene: 0.017 };
+  function optionen(p) {
+    const r2 = x => Math.round(x * 100) / 100;
+    const kS = r2(fahrzeugkosten(fv_diesel(p), 120000).gesamt_km + FAHRER_KM), kE = r2(fahrzeugkosten(fv_bev(p), 120000).gesamt_km + FAHRER_KM);
+    const km = p.d / (1 - p.lambda);                                   // gefahrene km inkl. Leerfahrten
+    return [
+      { name: "Lkw Diesel", col: COL.grey, kosten: kS * km, co2: 0.28 * EF.dieselWTW * km, k: kS },
+      { name: "Lkw batterieelektrisch", col: COL.green, kosten: kE * km, co2: 1.20 * p.ef * km, k: kE },
+      { name: "Kombinierter Verkehr (Bahn)", col: COL.blue, kosten: 2 * KV.u + 2 * KV.k_V * KV.d_V + KV.k_B * p.d,
+        co2: 2 * KV.d_V * 0.28 * EF.dieselWTW + EF.schiene * p.m * p.d }];
+  }
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  const upd = () => draw();
+  const sd = slider("Entfernung d", { min: 50, max: 1200, step: 10, value: 400, unit: "km" }, upd);
+  const sm = slider("Sendungsgewicht m", { min: 1, max: 25, step: 0.5, value: 20, digits: 1, unit: "t" }, upd);
+  const sD = slider("Dieselpreis (netto)", { min: 1.2, max: 2.8, step: 0.05, value: 2, digits: 2, unit: "€/l" }, upd);
+  const sl = slider("Leerfahrtanteil Lkw", { min: 0, max: 0.5, step: 0.05, value: 0, show: v => fmt(100 * v, 0) + " %" }, upd);
+  const se = slider("Emissionsfaktor Strom (WTW)", { min: 0, max: 0.5, step: 0.01, value: 0.38, digits: 2, unit: "kg/kWh" }, upd);
+  const cb = h("input", { type: "checkbox" }); cb.addEventListener("change", upd);
+  root.append(h("div", { class: "row" }, sd.el, sm.el), h("div", { class: "row" }, sD.el, sl.el), h("div", { class: "row" }, se.el,
+    h("label", {}, cb, " E-Lkw zahlt Maut")));
+  const kp = h("div", { class: "kpis" }), grid = h("div", { class: "grid" }), note = h("div", { class: "hint" });
+  root.append(kp, grid, note);
+  function draw() {
+    const p = { d: sd.v, m: sm.v, diesel: sD.v, lambda: sl.v, ef: se.v, maut_bev: cb.checked }, o = optionen(p);
+    const dstar = (2 * KV.u + 2 * KV.k_V * KV.d_V) / (o[0].k - KV.k_B);
+    const tkm = p.m * p.d, bc = o.reduce((b, x) => x.kosten < b.kosten ? x : b), be = o.reduce((b, x) => x.co2 < b.co2 ? x : b);
+    kp.replaceChildren(kpi("Transportaktivität", fmt(tkm, 0) + " tkm"), kpi("k_S Diesel-Sattelzug inkl. Fahrer", fmt(o[0].k, 2) + " €/km"),
+      kpi("Break-even KV (Diesel-Lkw)", o[0].k > KV.k_B ? fmt(dstar, 0) + " km" : "keiner"), kpi("günstigste Option", bc.name, true), kpi("geringste Emissionen", be.name, true));
+    const tab = h("table", {}, h("tr", {}, h("th", {}, "Option"), h("th", {}, "Kosten"), h("th", {}, "€/t"), h("th", {}, "ct/tkm"), h("th", {}, "kg CO₂e (WTW)"), h("th", {}, "g CO₂e/tkm")),
+      o.map(x => h("tr", {}, h("td", { style: `color:${x.col};font-weight:700` }, x.name), h("td", {}, fmt(x.kosten, 0) + " €"), h("td", {}, fmt(x.kosten / p.m, 1)),
+        h("td", {}, fmt(100 * x.kosten / tkm, 1)), h("td", {}, fmt(x.co2, 0)), h("td", {}, fmt(1000 * x.co2 / tkm, 1)))));
+    const ds = []; for (let d = 50; d <= 1200; d += 10) ds.push(d);
+    const verl = (f) => o.map((_, i) => ds.map(d => [d, f(optionen({ ...p, d })[i])]));
+    const kv = verl(x => x.kosten), ev = verl(x => x.co2);
+    const c1 = chart(460, 270, 50, 1200, 0, Math.max(...kv.flat().map(q => q[1])) * 1.05, "Entfernung (km)", "Kosten je Ladeeinheit (€)");
+    kv.forEach((l, i) => c1.line(l, o[i].col, 2.5)); c1.vline(p.d, COL.orange, ""); o.forEach(x => c1.dot(p.d, x.kosten, x.col, 5));
+    if (dstar > 50 && dstar < 1200) c1.vline(dstar, COL.navy, "d*", "5 4", "low");
+    const c2 = chart(460, 270, 50, 1200, 0, Math.max(...ev.flat().map(q => q[1])) * 1.05, "Entfernung (km)", "kg CO₂e (Well-to-Wheel)");
+    ev.forEach((l, i) => c2.line(l, o[i].col, 2.5)); c2.vline(p.d, COL.orange, ""); o.forEach(x => c2.dot(p.d, x.co2, x.col, 5));
+    grid.replaceChildren(h("div", { style: "grid-column:1/-1" }, tab), h("div", {}, h("div", { class: "lab" }, "Kosten"), c1.svg), h("div", {}, h("div", { class: "lab" }, "Emissionen"), c2.svg));
+    note.textContent = "Lkw: Kostensätze des Sattelzugs aus Beispiel 3 (inkl. Fahrer), Energie aus Primärdaten (28 l Diesel bzw. 1,2 kWh je km, Leerfahrten eingerechnet). " +
+      "Kombinierter Verkehr: Kostensätze aus dem Abschnitt zum kombinierten Verkehr, Vor- und Nachlauf je 25 km mit dem Diesel-Lkw, Hauptlauf mit dem Default-Wert 17 g CO₂e/tkm. " +
+      "Die Reichweite des E-Lkw ist nicht berücksichtigt.";
+    root.value = o.map(x => ({ name: x.name, kosten: x.kosten, co2: x.co2 }));
+  }
+  draw();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Vergleichen Sie die Emissionsintensität des voll beladenen Diesel-Lkw mit dem UBA-Durchschnitt von rund 115 g CO₂e/tkm. Erhöhen Sie dann den Leerfahrtanteil und senken Sie das Gewicht. Was erklärt den Unterschied?
+2. Ab welcher Entfernung ist der kombinierte Verkehr günstiger? Ab welcher Entfernung hat er die geringsten Emissionen?
+3. Setzen Sie den Emissionsfaktor für Strom auf den Wert eines Ökostromtarifs (z. B. 0,05 kg/kWh). Welche Option ist nun am klimafreundlichsten? Wie würde die ISO 14083 einen solchen Tarif behandeln?
+4. Eine Sendung wiegt nur 5 t. Wie verändern sich Kosten je Tonne und Emissionen je tkm? Welche Konsequenz hat das für die Zuordnung der Emissionen auf Sendungen?
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: Rechner für Kosten und CO₂e-Emissionen von Lkw-Direktverkehr und kombiniertem Verkehr.
+:::
 
 ## Zusammenfassung
 

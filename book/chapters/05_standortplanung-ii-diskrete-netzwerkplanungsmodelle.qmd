@@ -510,6 +510,207 @@ map_dfr(c(250, 300, 365, 500, 750, 1000), bestes_netz) |>
 
 Das Ergebnis ist lehrreich: Bei einer realistischen Hochrechnung mit 365 Verkaufstagen ist nicht mehr die Zweistandortlösung, sondern der **Einzelstandort Raunheim** optimal. Je geringer das Transportvolumen, desto weniger lohnt sich die Fixkostenbelastung eines zweiten Standorts; erst bei deutlich höheren Jahresmengen rechnet sich die zusätzliche Nähe zur Filiale Wiesbaden. Die Sensitivitätsanalyse zeigt damit, dass die Frage "ein oder zwei Standorte?" im Fallbeispiel auf der Kippe steht – während die Rolle von **Raunheim als zentralem Standort** in allen Szenarien stabil bleibt.
 
+### Selbst ausprobieren: Standorte öffnen und schließen
+
+::: {.content-visible when-format="html"}
+Das Widget verwendet die Kostenmatrix, die Fixkosten (Investition / 5) und die Nachfrage des Fallbeispiels. Es ordnet jede Filiale dem günstigsten offenen Standort zu wie `.wlp_cost()`, und die Heuristiken folgen `add_heuristic_wlp()` und `drop_heuristic_wlp()`. Das Optimum wird durch Enumeration aller 31 Kombinationen bestimmt. Mit dem Faktor 1.000 ergibt sich wie oben Wiesbaden-Erbenheim + Raunheim mit 301.718 €.
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:345px;flex:1 1 345px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    { const yt = ticks(y0, y1), yd = yt.length > 1 ? Math.max(0, Math.ceil(-Math.log10(yt[1] - yt[0]) - 1e-9)) : 0;
+    for (const t of yt) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, yd); } }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- einfache Kartenprojektion (lon·cos(50°), lat) ----------
+  function geoKarte(pts, W = 620, H = 400, pad = 40) {
+    const c = Math.cos(50.03 * Math.PI / 180), xs = pts.map(p => p[0] * c), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sc = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0)), ox = (W - sc * (x1 - x0)) / 2, oy = (H - sc * (y1 - y0)) / 2;
+    const P = (lon, lat) => [ox + (lon * c - x0) * sc, H - oy - (lat - y0) * sc];
+    const inv = (px, py) => [((px - ox) / sc + x0) / c, (H - oy - py) / sc + y0];
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    sv("rect", { x: 0, y: 0, width: W, height: H, fill: "#fafbfc", rx: 8 }, svg);
+    const klick = (ev) => { const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return inv(q.x, q.y); };
+    // Maßstab 10 km
+    const km10 = 10 / (111.32 * c) * c * sc; sv("line", { x1: 14, x2: 14 + km10, y1: H - 14, y2: H - 14, stroke: "#6c757d", "stroke-width": 2 }, svg);
+    sv("text", { x: 14, y: H - 20, "font-size": 10, fill: "#6c757d" }, svg).textContent = "10 km";
+    return { svg, P, klick };
+  }
+  const label = (g, x, y, t, o = {}) => { const e = sv("text", { x, y, "font-size": o.size || 11, fill: o.col || "#1f2a44", "text-anchor": o.anchor || "start", "font-weight": o.bold ? 700 : 400, "pointer-events": "none" }, g); e.textContent = t; return e; };
+
+  // ---------- Warehouse Location Problem (wie .wlp_cost(), add/drop_heuristic_wlp()) ----------
+  const WLP_S = [["S1", "Wiesbaden-Erbenheim", 50.0632, 8.2999, 180000], ["S2", "Mainz-Hechtsheim", 49.9698, 8.2831, 210000], ["S3", "Raunheim", 50.0000, 8.4650, 260000],
+                 ["S4", "Frankfurt-Höchst", 50.11146, 8.54218, 240000], ["S5", "Neu-Isenburg", 50.0543, 8.7072, 200000]];
+  const WLP_C = [["C1", "Wiesbaden", 50.0782, 8.2398, 120], ["C2", "Mainz", 50.0000, 8.2711, 150], ["C3", "Frankfurt", 50.1109, 8.6821, 280],
+                 ["C4", "Rüsselsheim", 49.9904, 8.4116, 90], ["C5", "Darmstadt", 49.8728, 8.6512, 110], ["C6", "Offenbach", 50.0956, 8.7761, 95]];
+  const WLP_K = [[0.12348, 0.41478, 0.47474, 0.55152, 0.85996, 0.18220], [0.09206, 0.51490, 0.59168, 0.88578, 0.73856, 0.78004],
+                 [0.48168, 0.27202, 0.17036, 0.54650, 0.44772, 0.12592], [0.61176, 0.66708, 0.89392, 0.33502, 0.68526, 0.74242],
+                 [0.50226, 0.87512, 0.90576, 0.60740, 0.32042, 0.11400]];
+  function wlpKosten(S, f, a) {   // S: Liste offener Standortindizes (0-basiert)
+    if (!S.length) return { fix: 0, trans: Infinity, total: Infinity, zuord: [] };
+    const zuord = a.map((_, j) => S.reduce((b, i) => WLP_K[i][j] < WLP_K[b][j] ? i : b, S[0]));
+    const fix = S.reduce((s, i) => s + f[i], 0), trans = a.reduce((s, aj, j) => s + WLP_K[zuord[j]][j] * aj, 0);
+    return { fix, trans, total: fix + trans, zuord };
+  }
+  function addHeuristik(f, a) {
+    let open = []; const seq = [];
+    for (;;) {
+      const cand = [0, 1, 2, 3, 4].filter(i => !open.includes(i)); if (!cand.length) break;
+      const cur = open.length ? wlpKosten(open, f, a).total : Infinity;
+      const cc = cand.map(i => wlpKosten([...open, i], f, a).total); let bi = 0; cc.forEach((c, k) => { if (c < cc[bi]) bi = k; });
+      if (cur - cc[bi] <= 0 && open.length) { seq.push({ open: [...open], text: `Kein weiterer Standort senkt die Kosten (bestes Hinzufügen: ${WLP_S[cand[bi]][1]}, ${fmt(cc[bi], 0)} €). Ende.` }); break; }
+      open = [...open, cand[bi]]; seq.push({ open: [...open], text: `Add: ${WLP_S[cand[bi]][1]} öffnen → ${fmt(cc[bi], 0)} €` });
+    }
+    return seq;
+  }
+  function dropHeuristik(f, a) {
+    let open = [0, 1, 2, 3, 4]; const seq = [{ open: [...open], text: `Start: alle fünf Standorte offen → ${fmt(wlpKosten(open, f, a).total, 0)} €` }];
+    while (open.length > 1) {
+      const cur = wlpKosten(open, f, a).total, cc = open.map(i => wlpKosten(open.filter(j => j !== i), f, a).total);
+      let bi = 0; cc.forEach((c, k) => { if (c < cc[bi]) bi = k; });
+      if (cc[bi] >= cur) { seq.push({ open: [...open], text: `Keine Schließung senkt die Kosten (beste: ${WLP_S[open[bi]][1]}, ${fmt(cc[bi], 0)} €). Ende.` }); break; }
+      const weg = open[bi]; open = open.filter(j => j !== weg); seq.push({ open: [...open], text: `Drop: ${WLP_S[weg][1]} schließen → ${fmt(cc[bi], 0)} €` });
+    }
+    return seq;
+  }
+  function wlpAlle(f, a) { const r = []; for (let m = 1; m < 32; m++) { const S = [0, 1, 2, 3, 4].filter(i => m & (1 << i)); r.push({ S, ...wlpKosten(S, f, a) }); } return r; }
+
+  // ---------- Oberfläche Warehouse Location Problem ----------
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  const PAL = ["#6f42c1", COL.teal, COL.orange, COL.blue, COL.red];
+  let offen = [2], seq = null, si = 0, modus = "", log = [];
+  const sT = slider("Hochrechnungsfaktor (Tage/Jahr)", { min: 200, max: 1500, step: 5, value: 1000, unit: "Tage" }, () => { reset(); draw(); });
+  const sF = slider("Fixkostenfaktor", { min: 0.5, max: 2, step: 0.05, value: 1, digits: 2, show: v => fmt(v, 2) + " ×" }, () => { reset(); draw(); });
+  const reset = () => { seq = null; si = 0; modus = ""; log = []; };
+  const par = () => ({ f: WLP_S.map(s => s[4] / 5 * sF.v), a: WLP_C.map(c => c[4] * sT.v) });
+  const schritt = art => { const { f, a } = par();
+    if (modus !== art || !seq) { seq = art === "add" ? addHeuristik(f, a) : dropHeuristik(f, a); si = 0; modus = art; log = [(art === "add" ? "Add-Heuristik" : "Drop-Heuristik") + ":"]; }
+    if (si < seq.length) { offen = [...seq[si].open]; log.push(seq[si].text); si++; } draw(); };
+  root.append(h("div", { class: "row" }, sT.el, sF.el),
+    h("div", { class: "row" }, h("span", { class: "lab" }, "Verfahren:"),
+      h("button", { onclick: () => schritt("add") }, "Add-Heuristik: nächster Schritt"),
+      h("button", { onclick: () => schritt("drop") }, "Drop-Heuristik: nächster Schritt"),
+      h("button", { onclick: () => { const { f, a } = par(); const b = wlpAlle(f, a).reduce((x, y) => y.total < x.total ? y : x); offen = [...b.S]; reset(); log = ["Optimum durch vollständige Enumeration der 31 Standortkombinationen."]; draw(); } }, "Optimum zeigen"),
+      h("button", { onclick: () => { offen = []; reset(); draw(); } }, "Alle schließen")),
+    h("div", { class: "hint" }, "Klicken Sie auf ein Quadrat, um den Standort zu öffnen oder zu schließen. Jede Filiale wird dem offenen Standort mit den geringsten Transportkosten zugeordnet."));
+  const kp = h("div", { class: "kpis" }), grid = h("div", { class: "grid" }), note = h("div", { class: "hint" });
+  root.append(kp, grid, note);
+  const karte = geoKarte([...WLP_S.map(s => [s[3], s[2]]), ...WLP_C.map(c => [c[3], c[2]])], 640, 400, 46);
+  const g = sv("g", {}, karte.svg);
+
+  function draw() {
+    const { f, a } = par(), r = wlpKosten(offen, f, a), alle = wlpAlle(f, a), best = alle.reduce((x, y) => y.total < x.total ? y : x), P = karte.P;
+    g.replaceChildren();
+    if (offen.length) WLP_C.forEach((c, j) => { const s = WLP_S[r.zuord[j]], [x1, y1] = P(c[3], c[2]), [x2, y2] = P(s[3], s[2]);
+      sv("line", { x1, y1, x2, y2, stroke: PAL[r.zuord[j]], "stroke-width": 1 + 5 * c[4] / 280, opacity: 0.6 }, g); });
+    WLP_C.forEach((c, j) => { const [x, y] = P(c[3], c[2]); sv("circle", { cx: x, cy: y, r: 5 + 9 * Math.sqrt(c[4] / 280), fill: "#adb5bd", stroke: "#fff", "stroke-width": 1.5 }, g);
+      label(g, x, j === 3 ? y + 24 : y - 14, `${c[1]} (${c[4]})`, { size: 10.5, anchor: "middle" }); });
+    WLP_S.forEach((s, i) => { const [x, y] = P(s[3], s[2]), auf = offen.includes(i);
+      const q = sv("rect", { x: x - 11, y: y - 11, width: 22, height: 22, rx: 3, fill: auf ? PAL[i] : "#fff", stroke: PAL[i], "stroke-width": 2.5 }, g);
+      q.style.cursor = "pointer"; q.addEventListener("click", () => { offen = auf ? offen.filter(j => j !== i) : [...offen, i].sort(); reset(); draw(); });
+      sv("title", {}, q).textContent = `${s[1]}: Fixkosten ${fmt(f[i], 0)} €/Jahr`;
+      label(g, x, y + 4, s[0], { size: 10, anchor: "middle", col: auf ? "#fff" : PAL[i], bold: true });
+      label(g, x, y + 25, s[1], { size: 10, anchor: "middle", col: PAL[i] }); });
+    kp.replaceChildren(kpi("offene Standorte", offen.length ? offen.map(i => WLP_S[i][1]).join(" + ") : "keine"),
+      kpi("Fixkosten", offen.length ? fmt(r.fix, 0) + " €" : "–"), kpi("Transportkosten", offen.length ? fmt(r.trans, 0) + " €" : "–"),
+      kpi("Gesamtkosten", offen.length ? fmt(r.total, 0) + " €" : "–", true),
+      kpi("Optimum", best.S.map(i => WLP_S[i][1]).join(" + ") + ": " + fmt(best.total, 0) + " €"),
+      kpi("Abstand zum Optimum", offen.length ? fmt(100 * (r.total / best.total - 1), 2) + " %" : "–", true));
+    // U-Kurve: beste Lösung je Anzahl offener Standorte
+    const jeK = [1, 2, 3, 4, 5].map(m => alle.filter(x => x.S.length === m).reduce((x, y) => y.total < x.total ? y : x));
+    const ymax = Math.max(...jeK.map(x => x.total), r.total < Infinity ? r.total : 0) * 1.08;
+    const c2 = chart(640, 260, 1, 5, 0, ymax / 1000, "Anzahl offener Standorte", "Kosten (T€/Jahr)");
+    c2.line(jeK.map((x, m) => [m + 1, x.fix / 1000]), COL.grey, 2, "5 4"); c2.line(jeK.map((x, m) => [m + 1, x.trans / 1000]), COL.blue, 2, "5 4");
+    c2.line(jeK.map((x, m) => [m + 1, x.total / 1000]), COL.navy, 2.8); jeK.forEach((x, m) => c2.dot(m + 1, x.total / 1000, COL.navy, 4));
+    if (offen.length) c2.dot(offen.length, r.total / 1000, COL.orange, 7);
+    c2.text(1.05, jeK[0].fix / 1000 + ymax / 1000 * 0.04, "Fixkosten", COL.grey); c2.text(1.05, jeK[0].trans / 1000 - ymax / 1000 * 0.07, "Transport", COL.blue); c2.text(1.05, jeK[0].total / 1000 + ymax / 1000 * 0.04, "Gesamt", COL.navy);
+    const tab = h("table", {}, h("tr", {}, h("th", {}, "Filiale"), h("th", {}, "Nachfrage/Jahr"), h("th", {}, "beliefert von"), h("th", {}, "€/Box"), h("th", {}, "Transportkosten")),
+      WLP_C.map((c, j) => h("tr", {}, h("td", {}, c[1]), h("td", {}, fmt(a[j], 0)), h("td", {}, offen.length ? WLP_S[r.zuord[j]][1] : "–"),
+        h("td", {}, offen.length ? fmt(WLP_K[r.zuord[j]][j], 3) : "–"), h("td", {}, offen.length ? fmt(WLP_K[r.zuord[j]][j] * a[j], 0) + " €" : "–"))));
+    grid.replaceChildren(h("div", { style: "grid-column:1/-1" }, karte.svg),
+      h("div", { style: "grid-column:1/-1" }, h("div", { class: "lab" }, "Zuordnung der Filialen"), tab),
+      h("div", { style: "grid-column:1/-1" }, h("div", { class: "lab" }, "Beste Lösung je Anzahl Standorte (orange: Ihre Lösung)"), c2.svg));
+    note.replaceChildren(...log.map(t => h("div", {}, t)));
+    root.value = { offen: offen.map(i => WLP_S[i][0]), total: r.total, optimum: best.total };
+  }
+  draw();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Öffnen Sie nur Raunheim und dann zusätzlich jeden der anderen Standorte. Welcher zweite Standort spart am meisten, und warum gerade dieser?
+2. Führen Sie die Add- und die Drop-Heuristik Schritt für Schritt aus. Finden beide das Optimum?
+3. Ab welchem Hochrechnungsfaktor lohnt sich der zweite Standort? Vergleichen Sie mit der Sensitivitätsanalyse oben.
+4. Verdoppeln Sie die Fixkosten. Wie verändert sich die U-Kurve, und welche Lösung ist dann optimal?
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: Warehouse Location Problem mit Standorten zum Anklicken, Add- und Drop-Heuristik und Optimum.
+:::
+
 ## Qualitative vs. quantitative Standortbewertung
 
 An dieser Stelle lohnt sich ein Blick zurück auf Kapitel [-@sec-standort-1]: Dort hatte die **AHP-Analyse** unter den drei ursprünglichen Kandidaten knapp **Mainz-Hechtsheim** favorisiert – vor allem wegen der dort sehr gut eingeschätzten Fachkräfteverfügbarkeit. Die in diesem Kapitel durchgeführte **quantitative Kostenoptimierung** kommt zu einem deutlich anderen Schluss: Mainz-Hechtsheim taucht in keiner der besten Lösungen auf; kostenoptimal sind Raunheim (allein oder zusammen mit Wiesbaden-Erbenheim).

@@ -6093,6 +6093,13 @@ dieselben Kostenkomponenten -- Fixkosten der Standorte und
 standortabhängige Transportkosten -- in einem Optimierungsmodell
 zusammengeführt werden.
 
+\subsection{Selbst ausprobieren: Wie viele
+Lager?}\label{selbst-ausprobieren-wie-viele-lager}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Regler für die Anzahl der Lager mit Kostenkurven
+und Lieferzeit.
+
 \section{Gestaltungsoptionen für
 Distributionsnetzwerke}\label{gestaltungsoptionen-fuxfcr-distributionsnetzwerke}
 
@@ -7109,6 +7116,13 @@ Fachkraefte                0.380       0.379       0.379
 [1] 3.163235
 \end{verbatim}
 
+\subsection{Selbst ausprobieren: AHP-Gewichte und
+Sensitivität}\label{selbst-ausprobieren-ahp-gewichte-und-sensitivituxe4t}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: AHP-Rechner mit Reglern für die Paarvergleiche der
+Kriterien und einer Sensitivitätsanalyse der Gewichte.
+
 \section{Kontinuierliche Standortplanung: das
 Steiner-Weber-Modell}\label{kontinuierliche-standortplanung-das-steiner-weber-modell}
 
@@ -7633,6 +7647,13 @@ Optimum heben sich alle Zugkräfte auf. Das erklärt den Unterschied zum
 Center of Gravity: Dort wächst die Zugkraft eines Kunden mit seiner
 Entfernung (Ableitung von \(d_i^2\) ist \(2 d_i\)), sodass weit
 entfernte Kunden das Ergebnis überproportional beeinflussen.
+
+\subsection{Selbst ausprobieren: Center of Gravity und
+Weiszfeld-Iterationen}\label{selbst-ausprobieren-center-of-gravity-und-weiszfeld-iterationen}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Center of Gravity und Weiszfeld-Algorithmus Schritt
+für Schritt, mit Reglern für die Filialnachfrage.
 
 \subsection{Manhattan-Distanzen: der gewichtete
 Median}\label{manhattan-distanzen-der-gewichtete-median}
@@ -9168,6 +9189,13 @@ zeigt damit, dass die Frage ``ein oder zwei Standorte?'' im Fallbeispiel
 auf der Kippe steht -- während die Rolle von \textbf{Raunheim als
 zentralem Standort} in allen Szenarien stabil bleibt.
 
+\subsection{Selbst ausprobieren: Standorte öffnen und
+schließen}\label{selbst-ausprobieren-standorte-uxf6ffnen-und-schlieuxdfen}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Warehouse Location Problem mit Standorten zum
+Anklicken, Add- und Drop-Heuristik und Optimum.
+
 \section{Qualitative vs.~quantitative
 Standortbewertung}\label{qualitative-vs.-quantitative-standortbewertung}
 
@@ -10266,7 +10294,7 @@ von Sicherheitsbeständen zentral sein.
 \end{Shaded}
 
 \begin{verbatim}
-[1] 135.5126 114.6677 134.1399 107.3940 100.4279
+[1] 101.14339  85.57036 123.14466 154.91041 144.19557
 \end{verbatim}
 
 \begin{Shaded}
@@ -10335,7 +10363,7 @@ davon, wer den Code wann ausführt.
 \end{Shaded}
 
 \begin{verbatim}
-[1]  0.04123057 -0.24740941  1.46924576
+[1]  1.8577444 -2.1181687  0.7449792
 \end{verbatim}
 
 \begin{Shaded}
@@ -10345,7 +10373,7 @@ davon, wer den Code wann ausführt.
 \end{Shaded}
 
 \begin{verbatim}
-[1] -0.3576506  0.9335679  1.4310308
+[1]  1.2140143 -0.5679372 -0.2984010
 \end{verbatim}
 
 \begin{Shaded}
@@ -11946,6 +11974,13 @@ und \textbf{identischer} Standorte --- bei positiv korrelierten oder
 unterschiedlich großen Standorten fällt die Einsparung, wie in den
 vorigen Abschnitten gezeigt, entsprechend geringer aus.
 
+\subsection{Selbst ausprobieren:
+Pooling-Rechner}\label{selbst-ausprobieren-pooling-rechner}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Pooling-Rechner mit Filialauswahl und Reglern für
+Korrelation und Servicegrad.
+
 \section{Grenzen der Normalverteilungsannahme: eine simulierte
 Tagesnachfrage-Zeitreihe}\label{grenzen-der-normalverteilungsannahme-eine-simulierte-tagesnachfrage-zeitreihe}
 
@@ -13242,6 +13277,13 @@ mindestens so wertvoll wie der einzelne Optimalwert selbst, weil sie
 zeigen, wie robust eine Entscheidung gegenüber Schätzfehlern oder
 Marktschwankungen ist.
 
+\subsection{Selbst ausprobieren:
+Newsvendor-Rechner}\label{selbst-ausprobieren-newsvendor-rechner}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Newsvendor-Rechner mit Reglern für Preise, Restwert
+und Nachfrageverteilung.
+
 \section{Anwendungsbereiche und Grenzen des
 Modells}\label{anwendungsbereiche-und-grenzen-des-modells}
 
@@ -13916,7 +13958,8 @@ einem Schätzfenster von \(T = 3\) Tagen, \(l = 2\) und
 \NormalTok{  netto\_dyn[t]     }\OtherTok{\textless{}{-}}\NormalTok{ netto\_vor }\SpecialCharTok{+}\NormalTok{ lieferung\_dyn[t] }\SpecialCharTok{{-}}\NormalTok{ nachfrage[t]}
 
   \CommentTok{\# 3. disponibler Bestand = Nettobestand + noch offene Bestellungen}
-\NormalTok{  offen }\OtherTok{\textless{}{-}} \ControlFlowTok{if}\NormalTok{ (t }\SpecialCharTok{==} \DecValTok{1}\NormalTok{) }\DecValTok{0} \ControlFlowTok{else} \FunctionTok{sum}\NormalTok{(bestellung\_dyn[}\FunctionTok{max}\NormalTok{(}\DecValTok{1}\NormalTok{, t }\SpecialCharTok{{-}}\NormalTok{ wbz\_s }\SpecialCharTok{+} \DecValTok{1}\NormalTok{)}\SpecialCharTok{:}\NormalTok{(t }\SpecialCharTok{{-}} \DecValTok{1}\NormalTok{)])}
+\NormalTok{  vorperioden }\OtherTok{\textless{}{-}} \FunctionTok{seq\_len}\NormalTok{(t }\SpecialCharTok{{-}} \DecValTok{1}\NormalTok{)                }\CommentTok{\# bei t = 1 leer}
+\NormalTok{  offen }\OtherTok{\textless{}{-}} \FunctionTok{sum}\NormalTok{(bestellung\_dyn[vorperioden[vorperioden }\SpecialCharTok{\textgreater{}=}\NormalTok{ t }\SpecialCharTok{{-}}\NormalTok{ wbz\_s }\SpecialCharTok{+} \DecValTok{1}\NormalTok{]])}
 \NormalTok{  dispo\_dyn[t] }\OtherTok{\textless{}{-}}\NormalTok{ netto\_dyn[t] }\SpecialCharTok{+}\NormalTok{ offen}
 
   \CommentTok{\# 4. Auffuellen auf den (neu geschaetzten) Ziellagerbestand}
@@ -14266,8 +14309,11 @@ Endkundennachfrage.
 \NormalTok{    S\_t }\OtherTok{\textless{}{-}}\NormalTok{ (wbz }\SpecialCharTok{+} \DecValTok{1}\NormalTok{) }\SpecialCharTok{*}\NormalTok{ mu\_hat }\SpecialCharTok{+}\NormalTok{ z\_alpha }\SpecialCharTok{*}\NormalTok{ sigma\_hat }\SpecialCharTok{*} \FunctionTok{sqrt}\NormalTok{(wbz }\SpecialCharTok{+} \DecValTok{1}\NormalTok{)}
 
     \CommentTok{\# offene Bestellungen: die noch nicht gelieferten Bestellungen}
-    \CommentTok{\# der letzten (wbz {-} 1) Perioden}
-\NormalTok{    off\_index }\OtherTok{\textless{}{-}} \FunctionTok{seq.int}\NormalTok{(}\FunctionTok{max}\NormalTok{(}\DecValTok{1}\NormalTok{L, t }\SpecialCharTok{{-}}\NormalTok{ wbz }\SpecialCharTok{+} \DecValTok{1}\NormalTok{L), t }\SpecialCharTok{{-}} \DecValTok{1}\NormalTok{L)}
+    \CommentTok{\# der letzten (wbz {-} 1) Perioden. seq\_len() statt seq.int(von, bis):}
+    \CommentTok{\# bei wbz = 1 muss die Indexfolge leer sein, seq.int(t, t {-} 1) zählt}
+    \CommentTok{\# dagegen rückwärts und würde bereits gelieferte Bestellungen mitzählen}
+\NormalTok{    off\_index }\OtherTok{\textless{}{-}} \FunctionTok{seq\_len}\NormalTok{(t }\SpecialCharTok{{-}} \DecValTok{1}\NormalTok{L)}
+\NormalTok{    off\_index }\OtherTok{\textless{}{-}}\NormalTok{ off\_index[off\_index }\SpecialCharTok{\textgreater{}=}\NormalTok{ t }\SpecialCharTok{{-}}\NormalTok{ wbz }\SpecialCharTok{+} \DecValTok{1}\NormalTok{L]}
 \NormalTok{    offene }\OtherTok{\textless{}{-}} \ControlFlowTok{if}\NormalTok{ (t }\SpecialCharTok{==} \DecValTok{1}\NormalTok{L }\SpecialCharTok{||} \FunctionTok{length}\NormalTok{(off\_index) }\SpecialCharTok{==} \DecValTok{0}\NormalTok{L) \{}
       \DecValTok{0}
 \NormalTok{    \} }\ControlFlowTok{else}\NormalTok{ \{}
@@ -14468,6 +14514,13 @@ wirken daher doppelt: Sie reduzieren nicht nur den benötigten
 Sicherheitsbestand (das kennen wir bereits aus dem Pooling-Kapitel),
 sondern dämpfen auch die Weitergabe von Prognoseschwankungen entlang der
 Kette.
+
+\subsection{Selbst ausprobieren:
+Bullwhip-Simulator}\label{selbst-ausprobieren-bullwhip-simulator}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Bullwhip-Simulator mit Reglern für
+Wiederbeschaffungszeit, Schätzfenster und Servicegrad.
 
 \section{Ursachen des
 Bullwhip-Effekts}\label{ursachen-des-bullwhip-effekts}
@@ -16412,6 +16465,13 @@ zu seinen Gunsten verschieben. Den Pendelverkehr mit fast 90.000 km pro
 Jahr könnte er zwar wirtschaftlich fahren, scheitert dort aber an der
 Reichweite.
 
+\subsection{Selbst ausprobieren: Diesel oder
+E-Lkw?}\label{selbst-ausprobieren-diesel-oder-e-lkw}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Kostenvergleich Diesel- und E-Kühl-Lkw mit Reglern
+für Energiepreise, Anschaffungspreis und Fahrleistung.
+
 \subsection{Beispiel 3: Fernverkehr mit dem
 Sattelzug}\label{beispiel-3-fernverkehr-mit-dem-sattelzug}
 
@@ -16727,6 +16787,13 @@ Auffällig ist die sehr hohe Intensität je tkm: Der Lkw transportiert
 Tonnenkilometer verteilen. Die ISO 14083 erlaubt in solchen Fällen auch
 andere Verteilungsgrößen wie Stück oder Paletten, sofern sie einheitlich
 verwendet werden.
+
+\subsection{Selbst ausprobieren: Kosten und Emissionen der
+Verkehrsträger}\label{selbst-ausprobieren-kosten-und-emissionen-der-verkehrstruxe4ger}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Rechner für Kosten und CO₂e-Emissionen von
+Lkw-Direktverkehr und kombiniertem Verkehr.
 
 \section{Zusammenfassung}\label{zusammenfassung-11}
 
@@ -17238,6 +17305,13 @@ zumindest mit einem pauschalen Umwegfaktor korrigieren.
 \caption{Kürzeste-Wege-Baum ab Raunheim (grün)}
 
 \end{figure}%
+
+\subsection{Selbst ausprobieren: Dijkstra Schritt für
+Schritt}\label{selbst-ausprobieren-dijkstra-schritt-fuxfcr-schritt}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Dijkstra-Algorithmus Schritt für Schritt auf dem
+Rhein-Main-Netz, mit sperrbaren Straßen.
 
 \section{Distanzmatrix für die
 Tourenplanung}\label{distanzmatrix-fuxfcr-die-tourenplanung}
@@ -17858,6 +17932,13 @@ nur für Indexkombinationen, die die Bedingung erfüllen. Der Solver
 bestätigt das Ergebnis der Enumeration. Die MTZ-Formulierung ist
 einfach, aber schwach, weil ihre LP-Relaxation schlechte Schranken
 liefert. Für große Instanzen werden spezialisierte Verfahren eingesetzt.
+
+\subsection{Selbst ausprobieren: Nearest Neighbor und
+2-opt}\label{selbst-ausprobieren-nearest-neighbor-und-2-opt}
+
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein
+interaktives Widget: Nearest Neighbor und 2-opt Schritt für Schritt, im
+SushiFresh-Netz oder mit eigenen Kunden.
 
 \section{Bewertung der Rundtour}\label{bewertung-der-rundtour}
 

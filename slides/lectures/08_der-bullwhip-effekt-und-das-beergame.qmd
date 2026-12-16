@@ -565,10 +565,9 @@ for (t in seq_len(n_perioden)) {
   offene_bestellungen[t] <- if (wbz == 0L) {
     0
   } else {
-    index_offen <- seq.int(
-      from = max(1L, t - wbz + 1L),
-      to = t - 1L
-    )
+    # seq_len() statt seq.int(): bleibt bei wbz = 1 leer
+    index_offen <- seq_len(t - 1L)
+    index_offen <- index_offen[index_offen >= t - wbz + 1L]
 
     if (length(index_offen) == 0L || t == 1L) {
       0

@@ -274,6 +274,299 @@ objective_value(tsp_loesung)
 
 Der Ausdruck `i != j` am Ende von `add_constraint()` ist ein **Index-Filter**: `ompr` erzeugt die Nebenbedingung nur für Indexkombinationen, die die Bedingung erfüllen. Der Solver bestätigt das Ergebnis der Enumeration. Die MTZ-Formulierung ist einfach, aber schwach, weil ihre LP-Relaxation schlechte Schranken liefert. Für große Instanzen werden spezialisierte Verfahren eingesetzt.
 
+### Selbst ausprobieren: Nearest Neighbor und 2-opt
+
+::: {.content-visible when-format="html"}
+Im Modus *SushiFresh-Netz* rechnet das Widget mit den Straßenentfernungen aus Kapitel [-@sec-kuerzeste-wege] und folgt den Funktionen `nearest_neighbor()` und `two_opt()` oben; die Touren werden entlang der kürzesten Wege eingezeichnet. Orange ist der zuletzt hinzugefügte Abschnitt, grün sind die beim 2-opt-Zug neu eingefügten Kanten, rot gestrichelt die entfernten. Im Modus *Freie Ebene* setzen Sie eigene Kunden mit Luftlinienentfernungen; dort sieht man besonders gut, wie 2-opt Überkreuzungen auflöst. Das Optimum wird exakt mit dynamischer Programmierung bestimmt.
+
+```{ojs}
+//| echo: false
+{
+  // ---------- gemeinsame Bausteine (Oberfläche) ----------
+  const NS = "http://www.w3.org/2000/svg";
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) { if (k === "style") e.style.cssText = attrs[k]; else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    kids.flat().forEach(c => e.append(c)); return e;
+  };
+  const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const COL = { blue: "#2780e3", green: "#0B6E4F", teal: "#2D9E8E", orange: "#D97B29", red: "#C00000", grey: "#6c757d", light: "#e9ecef", navy: "#1f2a44" };
+  const STYLE = `<style>
+    .scmw{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin:1em 0;background:#fff;font-size:0.93rem}
+    .scmw .row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px}
+    .scmw .lab{font-weight:600;color:#495057}
+    .scmw button{border:1px solid #ced4da;background:#f8f9fa;border-radius:6px;padding:3px 10px;font-size:0.88rem;cursor:pointer;color:#212529}
+    .scmw button:hover{background:#e9ecef} .scmw button.on{background:#2780e3;border-color:#2780e3;color:#fff}
+    .scmw button:disabled{opacity:.45;cursor:default}
+    .scmw .sl{display:flex;align-items:center;gap:8px;min-width:330px;flex:1 1 330px}
+    .scmw .sl span.n{min-width:170px;max-width:200px} .scmw .sl input{flex:1;min-width:80px} .scmw .sl b{min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .scmw .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+    .scmw svg{width:100%;height:auto;display:block}
+    .scmw .kpis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    .scmw .kpi{background:#f1f5fb;border-radius:8px;padding:6px 12px;min-width:110px}
+    .scmw .kpi .k{font-size:0.78rem;color:#6c757d} .scmw .kpi .v{font-size:1.15rem;font-weight:700;color:#1f2a44;font-variant-numeric:tabular-nums}
+    .scmw .kpi.hl{background:#fff3e6} .scmw .kpi.hl .v{color:#D97B29}
+    .scmw table{width:100%;border-collapse:collapse;font-size:0.86rem;margin-top:6px}
+    .scmw td,.scmw th{padding:3px 6px;border-top:1px solid #eef0f2;text-align:right;font-variant-numeric:tabular-nums}
+    .scmw td:first-child,.scmw th:first-child{text-align:left}
+    .scmw .hint{color:#6c757d;font-size:0.84rem} .scmw .warn{color:#C00000;font-weight:600}
+  </style>`;
+  function slider(name, o, onInput) {
+    const inp = h("input", { type: "range", min: o.min, max: o.max, step: o.step, value: o.value });
+    const out = h("b", {}, "");
+    const show = () => out.textContent = (o.show ? o.show(+inp.value) : fmt(+inp.value, o.digits ?? 0)) + (o.unit ? " " + o.unit : "");
+    inp.addEventListener("input", () => { show(); onInput(); });
+    show();
+    return { el: h("label", { class: "sl" }, h("span", { class: "n" }, name), inp, out), get v() { return +inp.value; },
+             set(v) { inp.value = v; show(); }, setMax(m) { inp.max = m; show(); } };
+  }
+  function kpi(k, v, hl) { return h("div", { class: "kpi" + (hl ? " hl" : "") }, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+  // einfaches Liniendiagramm
+  function chart(W, H, x0, x1, y0, y1, xlab, ylab, m = { l: 52, r: 14, t: 12, b: 38 }) {
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+    const Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+    const ticks = (a, b, n = 5) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s2 = [1, 2, 2.5, 5, 10].map(f => f * st).find(s => (b - a) / s <= n) || st * 10; const r = []; for (let v = Math.ceil(a / s2) * s2; v <= b + 1e-9; v += s2) r.push(+v.toFixed(10)); return r; };
+    for (const t of ticks(y0, y1)) { sv("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: "#eef0f2" }, svg); sv("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, 0); }
+    if (!m.noX) for (const t of ticks(x0, x1, 6)) sv("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle", "font-size": 11, fill: "#6c757d" }, svg).textContent = fmt(t, Number.isInteger(t) ? 0 : 1);
+    sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "#adb5bd" }, svg);
+    sv("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", "font-size": 12, fill: "#495057" }, svg).textContent = xlab;
+    const yl = sv("text", { x: 12, y: (m.t + H - m.b) / 2, "text-anchor": "middle", "font-size": 12, fill: "#495057", transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` }, svg); yl.textContent = ylab;
+    const api = {
+      svg, X, Y,
+      line(pts, col, w = 2, dash = "") { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash }, svg); },
+      area(pts, col, op = 0.2) { sv("path", { d: "M" + pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L") + `L${X(pts[pts.length - 1][0])},${Y(y0)}L${X(pts[0][0])},${Y(y0)}Z`, fill: col, opacity: op }, svg); },
+      vline(x, col, label, dash = "5 4", pos = "top") { if (x < x0 || x > x1) return; sv("line", { x1: X(x), x2: X(x), y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 2, "stroke-dasharray": dash }, svg); if (label) sv("text", { x: X(x) + 4, y: pos === "top" ? m.t + 12 : m.t + 26, "font-size": 11, "font-weight": 700, fill: col }, svg).textContent = label; },
+      dot(x, y, col, r = 5) { sv("circle", { cx: X(x), cy: Y(y), r, fill: col, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+      text(x, y, t, col = "#495057", anchor = "start", size = 11) { sv("text", { x: X(x), y: Y(y), "font-size": size, fill: col, "text-anchor": anchor, "font-weight": 700 }, svg).textContent = t; }
+    };
+    return api;
+  }
+
+  // ---------- Straßennetz Rhein-Main (wie im Kapitel Kürzeste Wege) ----------
+  const KNOTEN = [
+    ["R", "Raunheim (Zentralküche)", "Küche", 8.4650, 50.0000], ["MH", "Mönchhof-Dreieck", "Autobahnknoten", 8.4950, 50.0350],
+    ["WK", "Wiesbadener Kreuz", "Autobahnknoten", 8.3720, 50.0620], ["FK", "Frankfurter Kreuz", "Autobahnknoten", 8.5985, 50.0535],
+    ["C1", "Wiesbaden", "Filiale", 8.2398, 50.0782], ["C2", "Mainz", "Filiale", 8.2711, 50.0000], ["C3", "Frankfurt", "Filiale", 8.6821, 50.1109],
+    ["C4", "Rüsselsheim", "Filiale", 8.4116, 49.9904], ["C5", "Darmstadt", "Filiale", 8.6512, 49.8728], ["C6", "Offenbach", "Filiale", 8.7761, 50.0956]
+  ].map(([id, name, typ, lon, lat]) => ({ id, name, typ, x: lon * 111.32 * Math.cos(50 * Math.PI / 180), y: lat * 111.32 }));
+  const KANTEN = [["R", "MH", 5], ["R", "C4", 6], ["R", "C3", 33], ["MH", "WK", 13], ["MH", "FK", 10], ["MH", "C4", 10], ["WK", "C1", 8], ["WK", "C2", 15],
+    ["C1", "C2", 14], ["C2", "C4", 16], ["C4", "C5", 33], ["FK", "C3", 13], ["FK", "C5", 29], ["FK", "C6", 12], ["C3", "C6", 10], ["C5", "C6", 24]];
+  // Dijkstra mit Protokoll je Iteration (Reihenfolge und Gleichstände wie die R-Funktion)
+  function dijkstraSchritte(ids, kanten, start) {
+    const W = {}; ids.forEach(a => { W[a] = {}; });
+    kanten.forEach(([a, b, km]) => { W[a][b] = km; W[b][a] = km; });
+    const d = Object.fromEntries(ids.map(i => [i, Infinity])), pred = Object.fromEntries(ids.map(i => [i, null])), perm = Object.fromEntries(ids.map(i => [i, false]));
+    d[start] = 0; const schritte = [];
+    while (!ids.every(i => perm[i])) {
+      let v = null; for (const i of ids) if (!perm[i] && (v === null || d[i] < d[v])) v = i;
+      if (d[v] === Infinity) { // nicht erreichbare Knoten
+        ids.filter(i => !perm[i]).forEach(i => perm[i] = true);
+        schritte.push({ v: null, d: { ...d }, pred: { ...pred }, perm: { ...perm }, neu: [] }); break;
+      }
+      perm[v] = true; const neu = [];
+      for (const w of ids) if (W[v][w] !== undefined && !perm[w] && d[v] + W[v][w] < d[w]) { d[w] = d[v] + W[v][w]; pred[w] = v; neu.push(w); }
+      schritte.push({ v, d: { ...d }, pred: { ...pred }, perm: { ...perm }, neu });
+    }
+    return schritte;
+  }
+  function pfad(pred, ziel) { const p = [ziel]; while (pred[p[0]]) p.unshift(pred[p[0]]); return p; }
+
+  // ---------- Kartendarstellung des Netzes ----------
+  function netzKarte(knoten, W = 760, H = 500, pad = 46) {
+    const xs = knoten.map(k => k.x), ys = knoten.map(k => k.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sc = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));
+    const ox = (W - sc * (x1 - x0)) / 2, oy = (H - sc * (y1 - y0)) / 2;
+    const P = id => { const k = knoten.find(q => q.id === id); return [ox + (k.x - x0) * sc, H - oy - (k.y - y0) * sc]; };
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}` });
+    sv("rect", { x: 0, y: 0, width: W, height: H, fill: "#fafbfc", rx: 8 }, svg);
+    return { svg, P, sc, layer: () => sv("g", {}, svg) };
+  }
+  const FARBE_TYP = { "Küche": "#2A7ACA", "Autobahnknoten": "#6B7280", "Filiale": "#2D9E8E" };
+  function knotenZeichnen(g, P, k, opt = {}) {
+    const [x, y] = P(k.id), r = opt.r || 15;
+    const form = k.typ === "Küche" ? sv("rect", { x: x - r, y: y - r, width: 2 * r, height: 2 * r, rx: 3 }, g)
+      : k.typ === "Autobahnknoten" ? sv("path", { d: `M${x},${y - r - 2}L${x + r + 2},${y}L${x},${y + r + 2}L${x - r - 2},${y}Z` }, g)
+      : sv("circle", { cx: x, cy: y, r }, g);
+    form.setAttribute("fill", opt.fill || FARBE_TYP[k.typ]); form.setAttribute("stroke", opt.stroke || "#fff"); form.setAttribute("stroke-width", opt.sw || 2);
+    if (opt.cursor) form.style.cursor = "pointer";
+    const t = sv("text", { x, y: y + 4, "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: opt.tcol || "#fff", "pointer-events": "none" }, g); t.textContent = k.id;
+    sv("title", {}, form).textContent = k.name;
+    return form;
+  }
+
+  // ---------- Tourenplanung (wie im Kapitel) ----------
+  const tourLaenge = (t, D) => t.reduce((s, a, i) => s + D[a][t[(i + 1) % t.length]], 0);
+  // Nearest Neighbor ab Ort 0; liefert alle Zwischenschritte
+  function nnSchritte(D) {
+    const n = D.length, tour = [0], schritte = [];
+    while (tour.length < n) {
+      const last = tour[tour.length - 1]; let best = -1;
+      for (let j = 0; j < n; j++) if (!tour.includes(j) && (best < 0 || D[last][j] < D[last][best])) best = j;
+      tour.push(best); schritte.push({ von: last, nach: best, km: D[last][best], tour: [...tour] });
+    }
+    return schritte;
+  }
+  // ein 2-opt-Zug (best improvement, wie two_opt() im Kapitel); null, wenn 2-optimal
+  function zweiOptZug(tour, D) {
+    const n = tour.length; let best = 0, bi = -1, bk = -1;
+    for (let i = 0; i < n - 1; i++) for (let k = i + 1; k < n; k++) {
+      const a = tour[i], b = tour[i + 1], c = tour[k], d = tour[(k + 1) % n];
+      if (b === c || a === d) continue;
+      const delta = D[a][b] + D[c][d] - D[a][c] - D[b][d];
+      if (delta > best + 1e-9) { best = delta; bi = i; bk = k; }
+    }
+    if (bi < 0) return null;
+    const neu = [...tour.slice(0, bi + 1), ...tour.slice(bi + 1, bk + 1).reverse(), ...tour.slice(bk + 1)];
+    return { ersparnis: best, entfernt: [[tour[bi], tour[bi + 1]], [tour[bk], tour[(bk + 1) % n]]], neu: [[tour[bi], tour[bk]], [tour[bi + 1], tour[(bk + 1) % n]]], tour: neu };
+  }
+  // exaktes Optimum (Held-Karp), Depot = Ort 0
+  function optimum(D) {
+    const n = D.length; if (n <= 2) return [...Array(n).keys()];
+    const m = n - 1, full = (1 << m) - 1, C = new Float64Array((1 << m) * m).fill(Infinity), P = new Int16Array((1 << m) * m).fill(-1);
+    for (let j = 0; j < m; j++) C[(1 << j) * m + j] = D[0][j + 1];
+    for (let S = 1; S <= full; S++) for (let j = 0; j < m; j++) {
+      if (!(S & (1 << j))) continue; const c = C[S * m + j]; if (c === Infinity) continue;
+      for (let k = 0; k < m; k++) { if (S & (1 << k)) continue; const S2 = S | (1 << k), v = c + D[j + 1][k + 1]; if (v < C[S2 * m + k] - 1e-9) { C[S2 * m + k] = v; P[S2 * m + k] = j; } }
+    }
+    let best = Infinity, last = 0;
+    for (let j = 0; j < m; j++) { const v = C[full * m + j] + D[j + 1][0]; if (v < best - 1e-9) { best = v; last = j; } }
+    const order = []; let S = full, j = last;
+    while (j >= 0) { order.unshift(j + 1); const pj = P[S * m + j]; S &= ~(1 << j); j = pj; }
+    return [0, ...order];
+  }
+
+  // ---------- Oberfläche ----------
+  const C7 = { id: "C7", name: "Hofheim am Taunus (Kontrollfrage 7)", typ: "Filiale", x: 8.4472 * 111.32 * Math.cos(50 * Math.PI / 180), y: 50.0862 * 111.32 };
+  const C7_KANTEN = [["C7", "WK", 9], ["C7", "MH", 12]];
+  const root = h("div", { class: "scmw" }); root.innerHTML = STYLE;
+  let modus = "netz", aktiv = { C1: true, C2: true, C3: true, C4: true, C5: true, C6: true, C7: false };
+  let punkte = [], seq = [], k = 0, zeigeOpt = false, inst = null;
+  const DEPOT_E = { x: 8, y: 20 };
+  const bMod = (t, m) => h("button", { "data-mod": m, onclick: () => { modus = m; neu(); } }, t);
+  const kRow = h("div", { class: "row" });
+  const bNext = h("button", { onclick: () => { if (k < seq.length) { k++; draw(); } } }, "Nächster Schritt ▶");
+  const bEnd = h("button", { onclick: () => { k = seq.length; draw(); } }, "Bis zum Ende");
+  const bRe = h("button", { onclick: () => { k = 0; draw(); } }, "Neu starten");
+  const bOpt = h("button", { onclick: () => { zeigeOpt = !zeigeOpt; draw(); } }, "Optimum einblenden");
+  root.append(h("div", { class: "row" }, h("span", { class: "lab" }, "Modus"), bMod("SushiFresh-Netz", "netz"), bMod("Freie Ebene (Luftlinie)", "ebene")),
+    kRow, h("div", { class: "row" }, bNext, bEnd, bRe, bOpt));
+  const kp = h("div", { class: "kpis" }), holder = h("div", {}), log = h("div", { class: "hint", style: "margin-top:6px" });
+  root.append(kp, holder, log);
+
+  function instanz() {
+    if (modus === "netz") {
+      const kn = [...KNOTEN, ...(aktiv.C7 ? [C7] : [])], ka = [...KANTEN, ...(aktiv.C7 ? C7_KANTEN : [])], ids = kn.map(q => q.id);
+      const orte = ["R", ...["C1", "C2", "C3", "C4", "C5", "C6", "C7"].filter(c => aktiv[c])];
+      const preds = {}, D = orte.map(o => { const s = dijkstraSchritte(ids, ka, o), L = s[s.length - 1]; preds[o] = L.pred; return orte.map(p => L.d[p]); });
+      return { orte, D, kn, ka, weg: (a, b) => pfad(preds[orte[a]], orte[b]), name: i => orte[i] };
+    }
+    const pts = [DEPOT_E, ...punkte], D = pts.map(p => pts.map(q => Math.round(10 * Math.hypot(p.x - q.x, p.y - q.y)) / 10));
+    return { pts, D, name: i => i === 0 ? "D" : String(i) };
+  }
+  function neu() {
+    inst = instanz(); k = 0; seq = [];
+    const n = inst.D.length;
+    if (n >= 3) {
+      const nn = nnSchritte(inst.D);
+      nn.forEach(s => seq.push({ typ: "nn", tour: s.tour, leg: [s.von, s.nach], text: `NN: von ${inst.name(s.von)} zum nächsten offenen Ort ${inst.name(s.nach)} (${fmt(s.km, modus === "netz" ? 0 : 1)} km)` }));
+      let t = nn[nn.length - 1].tour;
+      seq.push({ typ: "zu", tour: t, text: `NN fertig: Rückfahrt ${inst.name(t[t.length - 1])} → ${inst.name(0)}. Tourlänge ${fmt(tourLaenge(t, inst.D), modus === "netz" ? 0 : 1)} km` });
+      let z, nz = 0;
+      while ((z = zweiOptZug(t, inst.D)) && nz < 60) {
+        nz++; t = z.tour;
+        const e = z.entfernt.map(p => `(${p.map(inst.name).join(",")})`).join(" "), a = z.neu.map(p => `(${p.map(inst.name).join(",")})`).join(" ");
+        seq.push({ typ: "2opt", tour: t, alt: z.entfernt, neu: z.neu, text: `2-opt-Zug ${nz}: ${e} ersetzt durch ${a}, Ersparnis ${fmt(z.ersparnis, modus === "netz" ? 0 : 1)} km` });
+      }
+      seq.push({ typ: "ende", tour: t, text: `Kein verbessernder Zug mehr: Tour ist 2-optimal (${fmt(tourLaenge(t, inst.D), modus === "netz" ? 0 : 1)} km).` });
+      inst.opt = optimum(inst.D);
+    }
+    draw();
+  }
+  function kunden() {
+    kRow.replaceChildren();
+    if (modus === "netz") {
+      kRow.append(h("span", { class: "lab" }, "Kunden"), ...["C1", "C2", "C3", "C4", "C5", "C6", "C7"].map(c => {
+        const nm = c === "C7" ? "Hofheim (C7)" : KNOTEN.find(q => q.id === c).name;
+        return h("button", { class: aktiv[c] ? "on" : "", onclick: () => { aktiv[c] = !aktiv[c]; neu(); } }, nm);
+      }));
+    } else {
+      kRow.append(h("span", { class: "lab" }, "Kunden"), h("span", { class: "hint" }, `Klicken Sie in die Fläche (max. 12 Kunden). Bisher: ${punkte.length}`),
+        h("button", { onclick: () => { punkte = Array.from({ length: 9 }, () => ({ x: 14 + Math.random() * 44, y: 3 + Math.random() * 34 })); neu(); } }, "9 zufällige Kunden"),
+        h("button", { onclick: () => { punkte = []; neu(); } }, "Leeren"));
+    }
+  }
+  function draw() {
+    root.querySelectorAll("[data-mod]").forEach(b => b.classList.toggle("on", b.dataset.mod === modus));
+    kunden(); bOpt.classList.toggle("on", zeigeOpt);
+    const n = inst.D.length, st = k > 0 ? seq[k - 1] : null;
+    let map, P, gR, gN;
+    if (modus === "netz") {
+      map = netzKarte([...KNOTEN, C7]); P = map.P;
+      const gE = map.layer(); gR = map.layer(); gN = map.layer();
+      for (const [a, b] of inst.ka) { const [x1, y1] = P(a), [x2, y2] = P(b); sv("line", { x1, y1, x2, y2, stroke: "#dee2e6", "stroke-width": 3 }, gE); }
+      for (const q of inst.kn) { const drin = inst.orte.includes(q.id); knotenZeichnen(gN, P, q, { fill: drin ? FARBE_TYP[q.typ] : (q.typ === "Autobahnknoten" ? "#adb5bd" : "#e9ecef"), tcol: drin || q.typ === "Autobahnknoten" ? "#fff" : "#6c757d", r: q.typ === "Autobahnknoten" ? 11 : 14 }); }
+    } else {
+      const W = 760, H = 500, sc = W / 62;
+      P = i => { const p = inst.pts[i]; return [10 + p.x * sc, H - 10 - p.y * sc]; };
+      map = { svg: sv("svg", { viewBox: `0 0 ${W} ${H}` }) };
+      sv("rect", { x: 0, y: 0, width: W, height: H, fill: "#fafbfc", rx: 8 }, map.svg);
+      for (let gx = 0; gx <= 60; gx += 10) sv("line", { x1: 10 + gx * sc, x2: 10 + gx * sc, y1: 0, y2: H, stroke: "#eef0f2" }, map.svg);
+      for (let gy = 0; gy <= 40; gy += 10) sv("line", { x1: 0, x2: W, y1: H - 10 - gy * sc, y2: H - 10 - gy * sc, stroke: "#eef0f2" }, map.svg);
+      sv("text", { x: W - 8, y: H - 14, "text-anchor": "end", "font-size": 11, fill: "#adb5bd" }, map.svg).textContent = "Raster 10 km";
+      map.svg.style.cursor = punkte.length < 12 ? "crosshair" : "default";
+      map.svg.addEventListener("click", ev => {
+        if (punkte.length >= 12) return;
+        const pt = map.svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(map.svg.getScreenCTM().inverse());
+        punkte.push({ x: (q.x - 10) / sc, y: (H - 10 - q.y) / sc }); neu();
+      });
+      gR = sv("g", {}, map.svg); gN = sv("g", {}, map.svg);
+      inst.pts.forEach((p, i) => { const [x, y] = P(i); const e = i === 0 ? sv("rect", { x: x - 13, y: y - 13, width: 26, height: 26, rx: 3, fill: "#2A7ACA" }, gN) : sv("circle", { cx: x, cy: y, r: 12, fill: "#2D9E8E" }, gN);
+        e.setAttribute("stroke", "#fff"); e.setAttribute("stroke-width", 2);
+        sv("text", { x, y: y + 4, "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: "#fff" }, gN).textContent = inst.name(i); });
+    }
+    const XY = i => modus === "netz" ? inst.weg(i[0], i[1]).map(id => P(id)) : [P(i[0]), P(i[1])];
+    const leg = (a, b, col, w, dash = "", op = 1) => { const pts = XY([a, b]); sv("path", { d: "M" + pts.map(p => p.join(",")).join("L"), fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash, opacity: op, "stroke-linejoin": "round", "stroke-linecap": "round" }, gR); };
+    if (zeigeOpt && inst.opt && n >= 3) inst.opt.forEach((a, i) => leg(a, inst.opt[(i + 1) % n], "#6f42c1", 9, "", 0.25));
+    if (st) {
+      const t = st.tour, offen = st.typ === "nn";
+      for (let i = 0; i < t.length - (offen ? 1 : 0); i++) leg(t[i], t[(i + 1) % t.length], "#C00000", 3.5);
+      if (st.typ === "nn") leg(st.leg[0], st.leg[1], "#D97B29", 6);
+      if (st.typ === "2opt") { st.alt.forEach(([a, b]) => leg(a, b, "#C00000", 3, "6 6", 0.5)); st.neu.forEach(([a, b]) => leg(a, b, "#0B6E4F", 6)); }
+    }
+    holder.replaceChildren(map.svg);
+    const pendel = n > 1 ? 2 * inst.D[0].reduce((s, x) => s + x, 0) : 0;
+    const nnL = seq.find(s => s.typ === "zu"), zweiL = seq.find(s => s.typ === "ende");
+    const opL = inst.opt ? tourLaenge(inst.opt, inst.D) : NaN, d = modus === "netz" ? 0 : 1;
+    kp.replaceChildren(kpi("Pendelverkehr", fmt(pendel, d) + " km"),
+      kpi("Nearest Neighbor", nnL && k >= seq.indexOf(nnL) + 1 ? fmt(tourLaenge(nnL.tour, inst.D), d) + " km" : "?"),
+      kpi("nach 2-opt", zweiL && k === seq.length ? fmt(tourLaenge(zweiL.tour, inst.D), d) + " km" : "?", true),
+      kpi("Optimum", zeigeOpt && Number.isFinite(opL) ? fmt(opL, d) + " km" : "?"));
+    log.innerHTML = n < 3 ? "Mindestens zwei Kunden auswählen bzw. setzen." :
+      (k === 0 ? "Start im Depot. Klicken Sie auf „Nächster Schritt“." : seq.slice(0, k).map((s, i) => (i === k - 1 ? "<b>" + s.text + "</b>" : s.text)).join("<br>")) +
+      (zeigeOpt && inst.opt ? `<br><span style="color:#6f42c1">Violett hinterlegt: optimale Tour ${inst.opt.map(inst.name).join(" → ")} → ${inst.name(0)}</span>` : "");
+    bNext.disabled = k >= seq.length; bEnd.disabled = k >= seq.length;
+  }
+  neu();
+  return root;
+
+}
+```
+
+**Aufgaben**
+
+1. Vollziehen Sie die Nearest-Neighbor-Tour und den 2-opt-Zug des Kapitels Schritt für Schritt nach.
+2. Nehmen Sie Hofheim (C7) hinzu (Kontrollfrage 7). Wie ändern sich Nearest-Neighbor-Tour, 2-opt-Tour und Optimum?
+3. Setzen Sie in der freien Ebene 9 bis 12 Kunden. Wie viele 2-opt-Züge sind nötig, und wie weit liegt das Ergebnis über dem Optimum?
+4. Finden Sie eine Anordnung von Kunden, bei der Nearest Neighbor besonders schlecht abschneidet.
+:::
+
+::: {.content-visible unless-format="html"}
+In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Widget: Nearest Neighbor und 2-opt Schritt für Schritt, im SushiFresh-Netz oder mit eigenen Kunden.
+:::
+
 ## Bewertung der Rundtour
 
 ### Was bringt die Rundtour in Euro?
