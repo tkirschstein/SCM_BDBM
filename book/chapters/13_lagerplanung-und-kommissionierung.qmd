@@ -56,20 +56,20 @@ Die R-Codeblöcke dieses Kapitels laufen im Browser (webR), ohne dass Sie R inst
 ## Lager in der Supply Chain {#sec-lager-sc}
 
 ::: {.callout-note appearance="simple" icon=false}
-## Video 1: Lager in der Supply Chain und Lagersysteme (ca. 6 min)
+## Video 1: Lager in der Supply Chain und Lagersysteme (ca. 8 min)
 
 Das Video führt in die Abschnitte [-@sec-lager-sc] und [-@sec-lagersysteme] ein. Halten Sie es an der markierten Stelle an und suchen Sie zu jeder Lagerfunktion ein eigenes Beispiel.
 
 ::: {.content-visible when-format="html"}
 ```{=html}
 <div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
-<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=80443ae8-0ab3-45f6-a5c4-b521015abac3&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 1: Lager in der Supply Chain und Lagersysteme"></iframe>
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=edd6cdf1-9fbd-407d-9509-b5240101820a&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 1: Lager in der Supply Chain und Lagersysteme"></iframe>
 </div>
 ```
 :::
 
 ::: {.content-visible unless-format="html"}
-Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=80443ae8-0ab3-45f6-a5c4-b521015abac3>
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=edd6cdf1-9fbd-407d-9509-b5240101820a>
 :::
 :::
 
@@ -121,6 +121,25 @@ Neben diesen statischen Systemen, in denen der Mensch zur Ware geht (**Person-zu
 
 ### Feste und chaotische Lagerplatzvergabe
 
+::: {.callout-note appearance="simple" icon=false}
+## Video 2: Feste und chaotische Lagerplatzvergabe (ca. 4 min)
+
+Das Video vergleicht feste, chaotische und zonierte Lagerplatzvergabe und rechnet den Platzbedarf für das Reservelager von SushiFresh durch.
+
+::: {.content-visible when-format="html"}
+```{=html}
+<div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=4e4759d0-ff73-4fad-bfb2-b52401018149&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 2: Feste und chaotische Lagerplatzvergabe"></iframe>
+</div>
+```
+:::
+
+::: {.content-visible unless-format="html"}
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=4e4759d0-ff73-4fad-bfb2-b52401018149>
+:::
+:::
+
+
 ::: {.definition}
 **Definition: Lagerplatzvergabe**
 
@@ -161,6 +180,25 @@ c(fest = sum(apply(bestand, 2, max)),
 Feste Plätze erfordern `r sum(apply(bestand, 2, max))` Palettenplätze, bei chaotischer Lagerung sind höchstens `r max(rowSums(bestand))` gleichzeitig belegt, rund `r round((1 - max(rowSums(bestand)) / sum(apply(bestand, 2, max))) * 100)` % weniger. Im Mittel sind sogar nur `r round(mean(rowSums(bestand)))` Plätze belegt. Die chaotische Lagerung muss aber die **gemeinsame Spitze** abdecken. Bestellen alle Artikel am selben Tag, schrumpft der Vorteil. Bei schwankender Nachfrage braucht auch sie einen Puffer.
 
 ### Zugriffsorientierte Lagerplatzvergabe
+
+::: {.callout-note appearance="simple" icon=false}
+## Video 3: Zugriffsorientierte Lagerplatzvergabe (ca. 6 min)
+
+Das Video führt die ABC-Analyse der Zugriffe und den Cube-per-Order-Index ein und zeigt, wie das Lagerlayout von Sushi@Home in R erzeugt wird. Es deckt auch den folgenden Abschnitt zum Lagerlayout ab.
+
+::: {.content-visible when-format="html"}
+```{=html}
+<div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=3bff3c74-3cda-4c8f-87d8-b524010181b0&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 3: Zugriffsorientierte Lagerplatzvergabe"></iframe>
+</div>
+```
+:::
+
+::: {.content-visible unless-format="html"}
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=3bff3c74-3cda-4c8f-87d8-b524010181b0>
+:::
+:::
+
 
 Die Platzvergabe entscheidet nicht nur über den Flächenbedarf, sondern auch über die **Wege** der Picker. Artikel, die häufig gegriffen werden (**Schnelldreher**), sollten auf Plätzen mit kurzem Weg liegen, Langsamdreher dürfen weiter entfernt sein. Grundlage ist eine **ABC-Analyse** der Zugriffe. Wir simulieren dazu Zugriffszahlen für die 192 Artikel von Sushi@Home. Sie folgen, wie in vielen Sortimenten, einer stark schiefen Verteilung: Wenige Artikel werden sehr oft gegriffen, viele nur selten.
 
@@ -291,6 +329,25 @@ Beide ABC-Varianten bringen die Schnelldreher näher an das Depot, aber auf unte
 
 ## Kommissionierung
 
+::: {.callout-note appearance="simple" icon=false}
+## Video 4: Kommissionierung (ca. 5 min)
+
+Das Video erklärt die Begriffe Auftrag, Position und Pick, die Gestaltungsmerkmale von Kommissioniersystemen und die Zeitanteile eines Kommissionierauftrags.
+
+::: {.content-visible when-format="html"}
+```{=html}
+<div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=c2aeabe6-276d-4107-874e-b52401018d33&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 4: Kommissionierung"></iframe>
+</div>
+```
+:::
+
+::: {.content-visible unless-format="html"}
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=c2aeabe6-276d-4107-874e-b52401018d33>
+:::
+:::
+
+
 ::: {.definition}
 **Definition: Kommissionierung**
 
@@ -311,6 +368,25 @@ $$t = t_{\text{Basis}} + \frac{w}{v} + n \cdot t_{\text{Pos}}$$
 In der typischen Zeitaufteilung eines Pickers entfällt rund die **Hälfte** auf das Gehen, der Rest verteilt sich auf Suchen, Greifen, Rüsten und Sonstiges [@dekoster2007design]. Die Weglänge ist deshalb der größte Hebel. Sie hängt von zwei Entscheidungen ab: der Lagerplatzvergabe (wo liegen die Artikel?) und dem **Routing** (in welcher Reihenfolge werden sie angelaufen?).
 
 ## Picker Routing
+
+::: {.callout-note appearance="simple" icon=false}
+## Video 5: Picker Routing: S-Shape, Return, Largest Gap (ca. 8 min)
+
+Das Video stellt das Routingproblem im Ein-Block-Layout vor und wendet die drei Strategien S-Shape, Return und Largest Gap auf den Beispielauftrag an.
+
+::: {.content-visible when-format="html"}
+```{=html}
+<div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=1634f90a-c1ef-44d0-8943-b524010193ef&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 5: Picker Routing: S-Shape, Return, Largest Gap"></iframe>
+</div>
+```
+:::
+
+::: {.content-visible unless-format="html"}
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=1634f90a-c1ef-44d0-8943-b524010193ef>
+:::
+:::
+
 
 ### Problemstellung
 
@@ -400,6 +476,25 @@ route_lgap <- function(pk) {
 ```
 
 ### Die optimale Tour
+
+::: {.callout-note appearance="simple" icon=false}
+## Video 6: Die optimale Tour (ca. 5 min)
+
+Das Video zeigt die vollständige Enumeration mit einer rekursiven Funktion in R und vergleicht die optimale Tour mit den einfachen Strategien.
+
+::: {.content-visible when-format="html"}
+```{=html}
+<div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=b2d470e8-a781-47e2-b4c4-b5240101817f&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 6: Die optimale Tour"></iframe>
+</div>
+```
+:::
+
+::: {.content-visible unless-format="html"}
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=b2d470e8-a781-47e2-b4c4-b5240101817f>
+:::
+:::
+
 
 Für kleine Aufträge lässt sich die optimale Reihenfolge durch **vollständige Enumeration** finden: Man prüft alle Reihenfolgen der Pickpositionen und wählt die kürzeste. Bei acht Positionen sind das $8! = 40.320$ Reihenfolgen, für einen Rechner kein Problem.
 
@@ -736,6 +831,25 @@ In der HTML-Fassung des Readers finden Sie an dieser Stelle ein interaktives Wid
 
 ## Lagerplatzvergabe und Routing gemeinsam bewerten
 
+::: {.callout-note appearance="simple" icon=false}
+## Video 7: Lagerplatzvergabe und Routing gemeinsam bewerten (ca. 7 min)
+
+Das Video erläutert den Aufbau der Simulation mit 300 Aufträgen, das Prinzip der common random numbers und die Ergebnisse bis hin zu den Picker-Stunden pro Tag.
+
+::: {.content-visible when-format="html"}
+```{=html}
+<div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=34683ee8-457c-4e98-a20c-b52401033075&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 7: Lagerplatzvergabe und Routing gemeinsam bewerten"></iframe>
+</div>
+```
+:::
+
+::: {.content-visible unless-format="html"}
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=34683ee8-457c-4e98-a20c-b52401033075>
+:::
+:::
+
+
 Ein einzelner Auftrag ist kein verlässlicher Maßstab. Um Strategien zu bewerten, simulieren wir 300 typische Aufträge mit fünf bis zehn Positionen, deren Artikel gemäß ihrer Zugriffshäufigkeit gezogen werden, und berechnen für jede Kombination aus Lagerplatzvergabe und Routing die mittlere Weglänge. Als Referenz nahe am Optimum dient eine allgemeine TSP-Heuristik (Nearest Neighbor mit 2-opt-Verbesserung), die in Kapitel [-@sec-tourenplanung] ausführlich behandelt wird.
 
 ::: {.r-exkurs}
@@ -836,6 +950,25 @@ Allein durch Umlagern der Artikel und eine feste Laufregel sinkt der Personalbed
 
 ### Sammelkommissionierung
 
+::: {.callout-note appearance="simple" icon=false}
+## Video 8: Sammelkommissionierung und Zusammenfassung (ca. 5 min)
+
+Das Video behandelt die Sammelkommissionierung (Batching) und fasst anschließend das ganze Kapitel zusammen.
+
+::: {.content-visible when-format="html"}
+```{=html}
+<div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=650ec755-6fef-492a-a75b-b5240104d3cb&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 8: Sammelkommissionierung und Zusammenfassung"></iframe>
+</div>
+```
+:::
+
+::: {.content-visible unless-format="html"}
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=650ec755-6fef-492a-a75b-b5240104d3cb>
+:::
+:::
+
+
 Eine weitere Möglichkeit, Wege zu sparen, ist die **Sammelkommissionierung** (*Batching*): Ein Picker holt die Positionen mehrerer Aufträge in einer Tour, etwa mit einem Wagen mit mehreren Kisten. Danach wird nach Aufträgen getrennt, direkt am Wagen (*pick and sort*) oder in einem zweiten Schritt.
 
 ```{r}
@@ -867,6 +1000,24 @@ Auf der R-Seite haben Sie Gitter mit `expand.grid()` erzeugt, Layouts mit `geom_
 6. Erklären Sie, warum eine gangweise ABC-Zonierung zu S-Shape, eine Zonierung am Gangkopf dagegen zu Return passt.
 7. Was versteht man unter *common random numbers*, und warum ist das Verfahren bei Simulationsvergleichen sinnvoll?
 8. Welche Vor- und Nachteile hat die Sammelkommissionierung gegenüber der auftragsweisen Kommissionierung?
+:::
+
+::: {.callout-note appearance="simple" icon=false}
+## Video 9: Lösung zu Kontrollfrage 5 (ca. 7 min)
+
+Rechnen Sie Kontrollfrage 5 zuerst selbst. Das Video zeigt anschließend die Lösung für S-Shape, Return und Largest Gap Schritt für Schritt und vergleicht sie mit der optimalen Tour.
+
+::: {.content-visible when-format="html"}
+```{=html}
+<div style="position:relative; padding-bottom:56.25%; height:0; overflow:hidden; margin-top:0.5em;">
+<iframe src="https://hs-rm.cloud.panopto.eu/Panopto/Pages/Embed.aspx?id=34ef2c67-8488-442a-b360-b52401033099&autoplay=false&offerviewer=true&showtitle=true&showbrand=false&captions=true&interactivity=all" style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;" allowfullscreen allow="autoplay" title="Video 9: Lösung zu Kontrollfrage 5"></iframe>
+</div>
+```
+:::
+
+::: {.content-visible unless-format="html"}
+Video ansehen: <https://hs-rm.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=34ef2c67-8488-442a-b360-b52401033099>
+:::
 :::
 
 
